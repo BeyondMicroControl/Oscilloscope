@@ -3,7 +3,7 @@ SCPI web interface for vibe analysis
 
 ## Oscilloscope Studio v0.3.1
 
-A standalone, dependency-free, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Initial target: RIGOL DS1202Z-E (USB VID 1AB1, PID 0517).
+A standalone, dependency-free, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Manufacturer-independent architecture; the first supported and hardware-tested model is the RIGOL DS1202Z-E (USB VID 1AB1, PID 0517). Other USBTMC/SCPI devices can use the manual console, subject to transport compatibility.
 
 ### Standalone by design
 
@@ -35,11 +35,11 @@ The hosted edition is a convenience, not a dependency of the standalone applicat
 
 ### Connect the instrument
 
-Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Click Connect USB, select the Rigol, then Identify. The USB descriptor may identify it as DS1000Z Series rather than the precise model.
+Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Click Connect USB and select your USBTMC instrument. Studio queries *IDN? automatically and selects a registered driver by manufacturer and model. The Rigol USB descriptor may identify it as DS1000Z Series rather than the precise model. Unsupported or unrecognized instruments are restricted to the manual SCPI console and offline demo; model-specific controls stay disabled.
 
 On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ultra Sigma. On Linux, USB permissions may be required. Safari and Firefox do not support WebUSB.
 
-### First hardware acceptance checks
+### First hardware acceptance checks (Rigol DS1202Z-E)
 
 1. Identify returns the instrument model, serial and firmware.
 2. Execute `:CHAN1:DISP ON;:CHAN2:DISP OFF;:TIM:SCAL 0.001`.
@@ -56,8 +56,9 @@ Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers
 
 - res/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
 - res/SCPI.js: text commands, binary blocks, sequential scripts and logging.
-- res/Rigol_DS1000Z.js: model-specific identification and PNG screenshot and NORMAL/BYTE waveform acquisition.
-- res/Waveform.js: waveform calibration, statistics, Canvas rendering and CSV export.
+- res/InstrumentRegistry.js: USBTMC discovery filters, identity parsing and driver registration/selection.
+- res/Rigol_DS1000Z.js: Rigol-specific commands, capabilities, screenshot validation and waveform calibration.
+- res/Waveform.js: manufacturer-independent numerical waveform statistics, Canvas rendering and CSV export.
 - res/LiveRefresh.js: client-side screenshot refresh scheduling.
 - res/Studio.js: user interface, file import and export.
 - res/studio.css: application styling.
@@ -108,3 +109,12 @@ Hardware acceptance:
 
 ### Constructor refactoring
 The browser components use plain constructors with own instance methods and state, local UI helpers and cached DOM references. The previous internal namespace is no longer needed; constructor and method names, arguments, SCPI commands, packet framing, PNG integrity checks and scheduling behaviour are retained. The Node-only test loader evaluates the classic scripts in their declared order.
+
+
+### Instrument driver architecture
+
+Studio uses a common instrument API rather than a manufacturer-specific driver directly. USBTMC discovery uses the USB class/subclass filter plus registered model compatibility filters. After connection, the only automatic SCPI command is *IDN?. Driver selection uses the returned manufacturer and model, not the USB vendor ID. Currently only DS1202Z-E is enabled for automatic driver selection; additional Rigol models and other manufacturers require explicit registration and validation. Unknown models retain the manual SCPI console, script import/execution and offline demo, but do not receive automatic model-specific commands.
+
+To add a driver, define a named plain constructor in a classic script, provide a registration function, include that file explicitly in index.html, and register it in Studio alongside the existing driver. No dynamic module loading or server is involved.
+
+The common driver contract is documented in [docs/INSTRUMENT_DRIVER.md](docs/INSTRUMENT_DRIVER.md). The default command script is now only *IDN?; the Rigol-specific example remains available as res/read-only.json and should only be used with compatible instruments. Screenshot downloads use manufacturer-neutral file names. The existing transport and exact PNG/BMP24 acquisition algorithms remain unchanged.
