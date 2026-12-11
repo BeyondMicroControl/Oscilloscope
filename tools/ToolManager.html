@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oscilloscope Studio — Equipment manager</title>
+<link rel="stylesheet" href="../res/studio.css">
+<link rel="stylesheet" href="tools.css">
+</head>
+<body>
+<header><div><h1>Equipment manager</h1><p>Local diagnostic equipment inventory</p></div><nav class="tool-nav"><a href="../index.html">Studio</a><a href="PCBMap.html">PCB mapping</a><a href="ComponentID.html">Component identification</a></nav></header>
+<main>
+<section>
+<div class="buttons"><button id="newTool">New equipment</button><button id="rigolTemplate" class="secondary">Add Rigol reference template</button><button id="importInventory" class="secondary">Import inventory</button><button id="exportInventory" class="secondary">Save inventory JSON</button><input id="inventoryFile" type="file" accept=".json,application/json" hidden></div>
+<p class="hint">Record what is actually available and its verified limits. Blank specifications mean unknown, not unlimited. Save the JSON explicitly; no server or cross-file browser storage is required.</p>
+<p id="status" class="tool-status" role="status"></p>
+</section>
+<div class="tool-grid">
+<section><h2>Equipment</h2><div id="toolList" class="tool-list"></div></section>
+<section>
+<h2>Equipment details</h2>
+<div class="tool-fields">
+<label>Category<select id="category"></select></label>
+<label>Label<input id="label" maxlength="160"></label>
+<label>Manufacturer<input id="manufacturer" maxlength="160"></label>
+<label>Model<input id="model" maxlength="160"></label>
+<label class="wide">Interface / manual use<input id="connection" maxlength="160"></label>
+</div>
+<h3>Specifications</h3><div id="specifications" class="tool-fields"></div>
+<div class="tool-fields">
+<label class="wide">Source / datasheet reference<textarea id="source" rows="2"></textarea></label>
+<label class="wide">Notes and limitations<textarea id="notes" rows="3"></textarea></label>
+</div>
+<div class="buttons"><button id="saveTool">Save equipment</button><button id="removeTool" class="secondary">Remove equipment</button></div>
+</section>
+</div>
+<section class="tool-notice">An inventory is not a safety certification. Verify the actual tool, probe, common-mode rating, input range, insulation, CAT rating and ground reference before connecting to a circuit.</section>
+</main><footer>All equipment data remains local unless you explicitly share an exported file.</footer>
+<script src="DiagnosticData.js"></script>
+<script src="ToolManager.js"></script>
+</body></html>
