@@ -1,8 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/USBTMC.js");
-require("../js/LiveRefresh.js");
-const {LiveRefresh}=globalThis.OSCILLOSCOPE;
+const {LiveRefresh}=require("./load-browser-scripts.js");
 
 function fixture(capture,canCapture=()=>true)
 {

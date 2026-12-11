@@ -16,6 +16,9 @@ test("classic scripts are explicitly loaded in dependency order", function()
         const code = fs.readFileSync(path.join(root, script), "utf8");
         assert.doesNotMatch(code, /^\s*(import|export)\s/m);
         assert.doesNotMatch(code, /\bimport\s*\(/);
+        assert.doesNotMatch(code, /\bclass\s+\w+\s*\{/);
+        assert.doesNotMatch(code, /\(function\s*\(scope\)/);
+        assert.doesNotMatch(code, /globalThis\.OSCILLOSCOPE/);
         new vm.Script(code, { filename: script });
     }
 });
