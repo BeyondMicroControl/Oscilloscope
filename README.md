@@ -58,3 +58,5 @@ The driver tolerates packet-alignment trailers and assembles short bulk IN fragm
 
 ### Screenshot integrity
 Screenshot acquisition uses 4096-byte USBTMC requests and logs each response frame (requested, declared, received, EOM, cumulative bytes). PNG chunks, CRCs and IEND are validated before display/download, followed by browser decoding. If capture fails, export the communication log for diagnosis. Hardware validation is required.
+
+PNG screenshot reads use one USB endpoint packet per WebUSB transfer (64 bytes on the tested Rigol). Optional text metadata chunks with invalid CRCs may be omitted with a warning; critical image chunks must still pass CRC and browser decoding. Capture BMP uses the documented uncompressed BMP24 alternative and checks image layout and complete pixel storage. Download raw capture preserves the exact image payload for diagnosis. BMP layout validation cannot prove pixel integrity (BMP has no per-chunk CRC).

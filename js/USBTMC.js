@@ -89,7 +89,7 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
         if(payload.length>65536)throw new Error("Command exceeds 64 KiB");
         await this.out(makeCommand(payload,this.nextTag()));
       }
-      async receive({chunkSize=this.chunkSize,onFrame=()=>{}}={}){
+      async receive({chunkSize=this.chunkSize,onFrame=()=>{},packetReads=false}={}){
         const parts=[];let total=0;
         for(;;){
           const size=Math.min(chunkSize,this.maxBytes-total);
@@ -98,7 +98,7 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
           await this.out(makeHeader(2,tag,size));
           const packetSize=this.packetSize||512;
           const capacity=12+Math.ceil(size/4)*4;
-          const readSize=Math.ceil(capacity/packetSize)*packetSize;
+          const readSize=packetReads?packetSize:Math.ceil(capacity/packetSize)*packetSize;
           let r=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
           if(r.status!=="ok"||!r.data)throw new Error("USB IN failed: "+r.status);
           // A boundary-aligned previous transfer may have left a zero-length packet.
@@ -117,7 +117,7 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
             let offset=data.byteLength;
             while(offset<12+declared){
               const remaining=12+declared-offset;
-              const next=await this.deadline(this.device.transferIn(this.inEndpoint,Math.ceil(remaining/packetSize)*packetSize));
+              const next=await this.deadline(this.device.transferIn(this.inEndpoint,packetReads?packetSize:Math.ceil(remaining/packetSize)*packetSize));
               if(next.status!=="ok"||!next.data||!next.data.byteLength)throw new Error("Incomplete USBTMC payload: declared="+declared+", received="+(offset-12));
               if(offset+next.data.byteLength>joined.length)throw new Error("USBTMC continuation overflow");
               joined.set(new Uint8Array(next.data.buffer,next.data.byteOffset,next.data.byteLength),offset);
