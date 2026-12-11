@@ -19,5 +19,9 @@
 <section><div class="sectionhead"><h2>Waveform acquisition</h2><div class="buttons"><label for="waveChannel">Source</label><select id="waveChannel"><option value="1">CH1</option><option value="2">CH2</option></select><button id="waveCapture" data-connected>Acquire waveform</button><button id="waveDemo" class="secondary">Demo</button><button id="waveCSV" class="secondary" disabled>Export CSV</button></div></div><p class="hint">NORMAL mode · 1200 display samples maximum · single-channel snapshot. Stop acquisition on the instrument for a stable capture if needed.</p><div id="waveMeta" class="hint">No waveform acquired.</div><canvas id="waveCanvas" aria-label="Voltage versus time plot"></canvas><div class="wave-controls"><label>Horizontal zoom <input id="waveZoom" type="range" min="1" max="20" step="1" value="1"></label><label>Horizontal position <input id="wavePan" type="range" min="0" max="1" step="0.001" value="0.5"></label><span id="waveCursor" class="hint"></span></div><div id="waveStats" class="wave-stats"></div></section>
 <section><div class="sectionhead"><h2>Instrument display</h2><div class="buttons"><button id="capture" data-connected>Capture PNG</button><a id="savePNG" class="linkbutton" download="rigol-screen.png" hidden>Download PNG</a></div></div><img id="screen" alt="Captured oscilloscope screen" hidden><p class="hint">Snapshot only, not a live waveform. Probe position, physical attenuation and safe ground reference remain manual.</p></section>
 </main><footer>Local instrument access only · No telemetry or external dependencies</footer>
-<script type="module" src="js/Studio.js"></script>
+<script src="js/USBTMC.js"></script>
+<script src="js/SCPI.js"></script>
+<script src="js/Waveform.js"></script>
+<script src="js/Rigol_DS1000Z.js"></script>
+<script src="js/Studio.js"></script>
 </body></html>

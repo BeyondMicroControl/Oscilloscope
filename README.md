@@ -7,13 +7,13 @@ A dependency-free browser console for direct USBTMC communication with laborator
 
 ### Run locally on macOS
 
-Clone the repository and from its root run:
+Open `index.html` directly in Chrome or Edge. All built-in JavaScript and CSS are loaded through explicit classic script and stylesheet tags; no HTTP server, module loader or build step is required. WebUSB availability depends on the browser and its security policy. If the browser does not permit WebUSB from a local file, use the hosted application at https://beyondmicrocontrol.github.io/Oscilloscope/ or optionally serve the repository locally:
 
 ```sh
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open http://localhost:8000 in Chrome or Edge for local testing, or use the hosted application at https://beyondmicrocontrol.github.io/Oscilloscope/ when the changes are deployed. HTTPS static hosting also works; no server-side USB bridge is required. Do not open index.html directly as a file.
+Then open http://localhost:8000.
 
 Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Click Connect USB, select the Rigol, then Identify. The USB descriptor may identify it as DS1000Z Series rather than the precise model.
 
@@ -27,6 +27,10 @@ On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ul
 4. Capture PNG and verify the image matches the scope display.
 5. Import profiles/read-only.json, review the script, execute, and export the log.
 6. Disconnect and reconnect.
+
+### Coding style
+
+Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). Browser application scripts share the single `OSCILLOSCOPE` namespace and are loaded in dependency order. Node is used only for optional development tests.
 
 ### Architecture
 
