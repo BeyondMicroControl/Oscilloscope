@@ -27,15 +27,16 @@
 
     class SCPI {
       constructor(transport,logger=()=>{}){this.transport=transport;this.log=logger;}
-      async execute(command,{binary=false,chunkSize,trace=false,raw=false,packetReads=false}={}){
+      async execute(command,{binary=false,chunkSize,trace=false,raw=false,packetReads=false,exactBlock=false}={}){
         command=command.trim();
         if(!command||/[\r\n]/.test(command))throw new Error("Enter a single SCPI program message");
         this.log("TX",command);
         if(!isQuery(command)){await this.transport.write(command);return;}
         const bytes=await this.transport.queryBinary(command,{
-            chunkSize,packetReads,
+            chunkSize,packetReads,exactBlock,
             onFrame:trace?frame=>this.log("USB",JSON.stringify(frame)):undefined
         });
+        if(exactBlock){this.log("RX",bytes.length+" exact block payload bytes");return bytes;}
         if(raw){this.log("RX",bytes.length+" raw response bytes");return bytes;}
         if(binary||bytes[0]===35){const payload=parseBlock(bytes);this.log("RX",payload.length+" binary bytes");return payload;}
         const response=new TextDecoder().decode(bytes).replace(/[\r\n]+$/,"");

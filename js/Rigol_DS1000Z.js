@@ -126,7 +126,7 @@
           if(format!=="PNG"&&format!=="BMP24")throw new Error("Unsupported screenshot format");
           this.lastScreenshotBytes=null;
           const bytes=await this.scpi.execute(":DISP:DATA? ON,OFF,"+format,
-              {binary:true,chunkSize:format==="PNG"?4096:65536,trace:true,packetReads:format==="PNG"});
+              {binary:true,exactBlock:true,trace:true,packetReads:true});
           // Preserve the untouched payload for diagnosis, including on CRC failure.
           this.lastScreenshotBytes=bytes;
           if(format==="BMP24")
@@ -135,7 +135,7 @@
               this.scpi.log("INFO","Validated BMP24 layout "+bmp.width+" x "+bmp.height+", "+bytes.length+" bytes");
               return new Blob([bmp.bytes],{type:"image/bmp"});
           }
-          const png=validatePNG(bytes,{discardBadText:true});
+          const png=validatePNG(bytes);
           for(const warning of png.warnings)this.scpi.log("WARN",warning);
           this.scpi.log("INFO","Validated PNG "+png.width+" x "+png.height+", "+png.bytes.length+" bytes");
           return new Blob([png.bytes],{type:"image/png"});

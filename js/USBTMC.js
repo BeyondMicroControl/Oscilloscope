@@ -89,57 +89,181 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
         if(payload.length>65536)throw new Error("Command exceeds 64 KiB");
         await this.out(makeCommand(payload,this.nextTag()));
       }
-      async receive({chunkSize=this.chunkSize,onFrame=()=>{},packetReads=false}={}){
-        const parts=[];let total=0;
-        for(;;){
-          const size=Math.min(chunkSize,this.maxBytes-total);
-          if(size<=0)throw new Error("Response exceeds configured limit");
-          const tag=this.nextTag();
-          await this.out(makeHeader(2,tag,size));
-          const packetSize=this.packetSize||512;
-          const capacity=12+Math.ceil(size/4)*4;
-          const readSize=packetReads?packetSize:Math.ceil(capacity/packetSize)*packetSize;
-          let r=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
-          if(r.status!=="ok"||!r.data)throw new Error("USB IN failed: "+r.status);
-          // A boundary-aligned previous transfer may have left a zero-length packet.
-          if(r.data.byteLength===0){
-            r=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
-            if(r.status!=="ok"||!r.data)throw new Error("USB IN failed after empty packet: "+r.status);
-          }
-          if(r.data.byteLength<12)throw new Error("Truncated USBTMC header: "+r.data.byteLength+" bytes");
-          const declared=r.data.getUint32(4,true);
-          let data=r.data;
-          // Some Rigol firmware emits short USB packets inside one USBTMC message.
-          // Continue the same bulk read, without issuing a new REQUEST_DEV_DEP_MSG_IN.
-          if(declared<=size&&data.byteLength<12+declared){
-            const joined=new Uint8Array(12+declared+packetSize);
-            joined.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength));
-            let offset=data.byteLength;
-            while(offset<12+declared){
-              const remaining=12+declared-offset;
-              const next=await this.deadline(this.device.transferIn(this.inEndpoint,packetReads?packetSize:Math.ceil(remaining/packetSize)*packetSize));
-              if(next.status!=="ok"||!next.data||!next.data.byteLength)throw new Error("Incomplete USBTMC payload: declared="+declared+", received="+(offset-12));
-              if(offset+next.data.byteLength>joined.length)throw new Error("USBTMC continuation overflow");
-              joined.set(new Uint8Array(next.data.buffer,next.data.byteOffset,next.data.byteLength),offset);
-              offset+=next.data.byteLength;
+        async readMessage(size, {packetReads=false}={})
+        {
+            if(!Number.isInteger(size)||size<=0||size>this.maxBytes)
+            {
+                throw new Error("Invalid USBTMC read size: "+size);
             }
-            data=new DataView(joined.buffer,0,offset);
-          }
-          const {payload,eom}=parseResponse(data,tag,size,packetSize);
-          parts.push(payload);total+=payload.length;
-          onFrame({tag,requested:size,declared,received:data.byteLength-12,initialBytes:r.data.byteLength,eom,total});
-          if(eom)break;
-          if(!payload.length)throw new Error("Empty non-final USBTMC response");
+
+            const tag=this.nextTag();
+            await this.out(makeHeader(2,tag,size));
+
+            const packetSize=this.packetSize||512;
+            const capacity=12+Math.ceil(size/4)*4;
+            const readSize=packetReads?packetSize:Math.ceil(capacity/packetSize)*packetSize;
+            let response=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
+
+            // A boundary-aligned previous message may leave a zero-length packet.
+            for(let skipped=0;response.status==="ok"&&response.data?.byteLength===0&&skipped<2;skipped++)
+            {
+                response=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
+            }
+            if(response.status!=="ok"||!response.data)
+            {
+                throw new Error("USB IN failed: "+response.status);
+            }
+
+            const first=response.data;
+            if(first.byteLength<12)
+            {
+                throw new Error("Truncated USBTMC header: "+first.byteLength+" bytes");
+            }
+            if(first.getUint8(0)!==2||first.getUint8(1)!==tag||first.getUint8(2)!==(tag^255))
+            {
+                throw new Error("Invalid USBTMC response ID/tag");
+            }
+
+            const declared=first.getUint32(4,true);
+            if(declared>size)
+            {
+                throw new Error("USBTMC response exceeds request: "+declared+" > "+size);
+            }
+
+            let data=first;
+            let packets=1;
+            if(data.byteLength<12+declared)
+            {
+                const joined=new Uint8Array(12+declared+packetSize);
+                joined.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength));
+                let offset=data.byteLength;
+
+                while(offset<12+declared)
+                {
+                    const remaining=12+declared-offset;
+                    const nextSize=packetReads?packetSize:Math.ceil(remaining/packetSize)*packetSize;
+                    const next=await this.deadline(this.device.transferIn(this.inEndpoint,nextSize));
+                    if(next.status!=="ok"||!next.data||!next.data.byteLength)
+                    {
+                        throw new Error("Incomplete USBTMC payload: declared="+declared+", received="+(offset-12));
+                    }
+                    if(offset+next.data.byteLength>joined.length)
+                    {
+                        throw new Error("USBTMC continuation overflow");
+                    }
+                    joined.set(new Uint8Array(next.data.buffer,next.data.byteOffset,next.data.byteLength),offset);
+                    offset+=next.data.byteLength;
+                    packets++;
+                }
+                data=new DataView(joined.buffer,0,offset);
+            }
+
+            const {payload,eom}=parseResponse(data,tag,size,packetSize);
+            return {payload,eom,tag,requested:size,declared,received:data.byteLength-12,
+                initialBytes:first.byteLength,packets};
         }
-        const result=new Uint8Array(total);let offset=0;
-        for(const part of parts){result.set(part,offset);offset+=part.length;}
-        return result;
-      }
+
+        async receive({chunkSize=this.chunkSize,onFrame=()=>{},packetReads=false}={})
+        {
+            const parts=[];
+            let total=0;
+            for(;;)
+            {
+                const size=Math.min(chunkSize,this.maxBytes-total);
+                if(size<=0)throw new Error("Response exceeds configured limit");
+                const {payload,...frame}=await this.readMessage(size,{packetReads});
+                parts.push(payload);
+                total+=payload.length;
+                onFrame({...frame,total});
+                if(frame.eom)break;
+                if(!payload.length)throw new Error("Empty non-final USBTMC response");
+            }
+
+            const result=new Uint8Array(total);
+            let offset=0;
+            for(const part of parts)
+            {
+                result.set(part,offset);
+                offset+=part.length;
+            }
+            return result;
+        }
+
+        async readExactly(length,{packetReads=true,onFrame=()=>{},phase="data"}={})
+        {
+            if(!Number.isInteger(length)||length<1||length>this.maxBytes)
+            {
+                throw new Error("Invalid exact read length: "+length);
+            }
+
+            const output=new Uint8Array(length);
+            let offset=0,eom=false;
+
+            // Limit each request to the bytes still expected in this block field.
+            while(offset<length)
+            {
+                const {payload,...frame}=await this.readMessage(length-offset,{packetReads});
+                if(!payload.length)throw new Error("Empty USBTMC response during "+phase);
+                output.set(payload,offset);
+                offset+=payload.length;
+                eom=frame.eom;
+                onFrame({...frame,phase,total:offset});
+                if(eom&&offset<length)
+                {
+                    throw new Error("Early EOM during "+phase+": "+offset+" of "+length+" bytes");
+                }
+            }
+            return {payload:output,eom};
+        }
+
+        async receiveBlock({onFrame=()=>{},packetReads=true}={})
+        {
+            // Some Rigol screenshot implementations need the definite-length
+            // block header requested separately before the image data.
+            const options={onFrame,packetReads};
+            const marker=await this.readExactly(1,{...options,phase:"block marker"});
+            if(marker.payload[0]!==35||marker.eom)
+            {
+                throw new Error("Expected IEEE 488.2 binary block marker");
+            }
+            const digit=await this.readExactly(1,{...options,phase:"length digit"});
+            const count=digit.payload[0]-48;
+            if(count<1||count>9||digit.eom)
+            {
+                throw new Error("Invalid IEEE 488.2 block length digit");
+            }
+            const sizeField=await this.readExactly(count,{...options,phase:"length field"});
+            let size=0;
+            for(const byte of sizeField.payload)
+            {
+                if(byte<48||byte>57)throw new Error("Non-decimal block length");
+                size=size*10+byte-48;
+            }
+            if(size<1||size>this.maxBytes||sizeField.eom)
+            {
+                throw new Error("Invalid or incomplete screenshot block: "+size);
+            }
+
+            const image=await this.readExactly(size,{...options,phase:"image"});
+            if(!image.eom)
+            {
+                // Rigol normally appends LF. Do not mix it into the image payload.
+                const terminator=await this.readMessage(2,{packetReads});
+                const {payload,...frame}=terminator;
+                onFrame({...frame,phase:"terminator",total:payload.length});
+                if(!frame.eom||payload.length<1||payload.some(b=>b!==10&&b!==13))
+                {
+                    throw new Error("Unexpected screenshot block terminator");
+                }
+            }
+            return image.payload;
+        }
+
       async transaction(command,read=false,options={}){
         if(!this.connected)throw new Error("Connect an instrument first");
         if(this.busy)throw new Error("Another USB transfer is active");
         this.busy=true;
-        try{await this.send(command);return read?await this.receive(options):undefined;}
+        try{await this.send(command);return read?(options.exactBlock?await this.receiveBlock(options):await this.receive(options)):undefined;}
         catch(e){await this.closeDevice();throw e;}
         finally{this.busy=false;}
       }
