@@ -17,7 +17,7 @@
         return (crc^0xffffffff)>>>0;
     }
 
-    function validatePNG(bytes,{discardBadText=false}={})
+    function validatePNG(bytes,{allowRigolTextCRC=false}={})
     {
         const signature=[137,80,78,71,13,10,26,10];
         if(!(bytes instanceof Uint8Array)||!signature.every((v,i)=>bytes[i]===v))
@@ -25,7 +25,7 @@
             throw new Error("Instrument response is not a PNG image");
         }
         const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-        let offset=8,width=0,height=0,hasData=false;
+        let offset=8,width=0,height=0,hasData=false,headerCRC=null;
         const parts=[bytes.subarray(0,8)], warnings=[];
         while(offset+12<=bytes.length)
         {
@@ -46,9 +46,10 @@
                     ", chunkLength="+length+", imageBytes="+bytes.length+")";
                 // Text metadata is optional and cannot change the image pixels.
                 // Never repair or ignore a bad CRC in IHDR, PLTE, IDAT or IEND.
-                if(discardBadText&&["tEXt","zTXt","iTXt"].includes(type))
+                // DS1202Z-E firmware 00.06.04 was observed to reuse the IHDR CRC.
+                if(allowRigolTextCRC&&type==="tEXt"&&headerCRC!==null&&expected===headerCRC)
                 {
-                    warnings.push(detail+"; omitted optional metadata");
+                    warnings.push(detail+"; omitted Rigol tEXt with reused IHDR CRC");
                     offset=end;
                     continue;
                 }
@@ -60,6 +61,7 @@
                 if(type!=="IHDR"||length!==13)throw new Error("Invalid PNG IHDR");
                 width=view.getUint32(offset+8);
                 height=view.getUint32(offset+12);
+                headerCRC=expected;
                 if(!width||!height||width>8192||height>8192)throw new Error("Invalid PNG dimensions");
             }
             if(type==="IDAT")hasData=true;
@@ -135,7 +137,7 @@
               this.scpi.log("INFO","Validated BMP24 layout "+bmp.width+" x "+bmp.height+", "+bytes.length+" bytes");
               return new Blob([bmp.bytes],{type:"image/bmp"});
           }
-          const png=validatePNG(bytes);
+          const png=validatePNG(bytes,{allowRigolTextCRC:true});
           for(const warning of png.warnings)this.scpi.log("WARN",warning);
           this.scpi.log("INFO","Validated PNG "+png.width+" x "+png.height+", "+png.bytes.length+" bytes");
           return new Blob([png.bytes],{type:"image/png"});
