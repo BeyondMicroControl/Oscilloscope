@@ -66,31 +66,52 @@
           record("INFO","Loaded "+file.name+"; review before execution");
         }finally{$("file").value="";}
       });
-      $("capture").onclick=()=>act(async()=>{
-        // Do not display or offer a partially decoded screenshot.
-        $("screen").hidden=true;
-        $("savePNG").hidden=true;
-        if(imageURL)URL.revokeObjectURL(imageURL);
-        imageURL=null;
-        const blob=await rigol.screenshot();
-        const candidate=URL.createObjectURL(blob);
-        try
-        {
-            const image=new Image();
-            image.src=candidate;
-            await image.decode();
-            imageURL=candidate;
-            $("screen").src=imageURL;
-            $("screen").hidden=false;
-            $("savePNG").href=imageURL;
-            $("savePNG").hidden=false;
-        }
-        catch(error)
-        {
-            URL.revokeObjectURL(candidate);
-            throw new Error("PNG decoding failed: "+error.message);
-        }
-      });
+      function captureScreen(format)
+      {
+          return act(async()=>
+          {
+              $("screen").hidden=true;
+              $("savePNG").hidden=true;
+              $("saveRaw").hidden=true;
+              $("screenStatus").textContent="Capturing "+format+"…";
+              if(imageURL)URL.revokeObjectURL(imageURL);
+              imageURL=null;
+              let candidate;
+              try
+              {
+                  const blob=await rigol.screenshot(format);
+                  candidate=URL.createObjectURL(blob);
+                  const image=new Image();
+                  image.src=candidate;
+                  await image.decode();
+                  imageURL=candidate;
+                  $("screen").src=imageURL;
+                  $("screen").hidden=false;
+                  $("savePNG").href=imageURL;
+                  $("savePNG").download=format==="PNG"?"rigol-screen.png":"rigol-screen.bmp";
+                  $("savePNG").textContent=format==="PNG"?"Download PNG":"Download BMP";
+                  $("savePNG").hidden=false;
+                  $("screenStatus").textContent=format+" — "+image.naturalWidth+" × "+image.naturalHeight;
+              }
+              catch(error)
+              {
+                  if(candidate)URL.revokeObjectURL(candidate);
+                  $("screenStatus").textContent=error.message;
+                  throw error;
+              }
+              finally
+              {
+                  if(rigol.lastScreenshotBytes)
+                  {
+                      const raw=rigol.lastScreenshotBytes;
+                      $("saveRaw").hidden=false;
+                      $("saveRaw").onclick=()=>download("rigol-raw-"+format.toLowerCase()+".bin",new Blob([raw]));
+                  }
+              }
+          });
+      }
+      $("capture").onclick=()=>captureScreen("PNG");
+      $("captureBMP").onclick=()=>captureScreen("BMP24");
 
       const view=new WaveformView($("waveCanvas"),$("waveCursor"));
       let currentWave=null, simulated=false;

@@ -17,7 +17,7 @@
         return (crc^0xffffffff)>>>0;
     }
 
-    function validatePNG(bytes)
+    function validatePNG(bytes,{discardBadText=false}={})
     {
         const signature=[137,80,78,71,13,10,26,10];
         if(!(bytes instanceof Uint8Array)||!signature.every((v,i)=>bytes[i]===v))
@@ -26,6 +26,7 @@
         }
         const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
         let offset=8,width=0,height=0,hasData=false;
+        const parts=[bytes.subarray(0,8)], warnings=[];
         while(offset+12<=bytes.length)
         {
             const length=view.getUint32(offset);
@@ -35,10 +36,25 @@
             {
                 throw new Error("Truncated PNG "+type+": need "+end+" bytes, received "+bytes.length);
             }
-            if(crc32(bytes,offset+4,end-4)!==view.getUint32(end-4))
+            const expected=view.getUint32(end-4);
+            const calculated=crc32(bytes,offset+4,end-4);
+            if(calculated!==expected)
             {
-                throw new Error("PNG CRC mismatch in "+type+" at byte "+offset+" ("+bytes.length+" bytes received)");
+                const detail="PNG CRC mismatch in "+type+" at byte "+offset+
+                    " (stored=0x"+expected.toString(16).padStart(8,"0")+
+                    ", calculated=0x"+calculated.toString(16).padStart(8,"0")+
+                    ", chunkLength="+length+", imageBytes="+bytes.length+")";
+                // Text metadata is optional and cannot change the image pixels.
+                // Never repair or ignore a bad CRC in IHDR, PLTE, IDAT or IEND.
+                if(discardBadText&&["tEXt","zTXt","iTXt"].includes(type))
+                {
+                    warnings.push(detail+"; omitted optional metadata");
+                    offset=end;
+                    continue;
+                }
+                throw new Error(detail);
             }
+            parts.push(bytes.subarray(offset,end));
             if(offset===8)
             {
                 if(type!=="IHDR"||length!==13)throw new Error("Invalid PNG IHDR");
@@ -51,11 +67,41 @@
             {
                 if(length!==0||!hasData)throw new Error("Invalid PNG ending");
                 if(bytes.subarray(end).some(b=>b!==0&&b!==10&&b!==13))throw new Error("Unexpected data after PNG IEND");
-                return {bytes:bytes.slice(0,end),width,height};
+                const output=new Uint8Array(parts.reduce((sum,part)=>sum+part.length,0));
+                let position=0;
+                for(const part of parts)
+                {
+                    output.set(part,position);
+                    position+=part.length;
+                }
+                return {bytes:output,width,height,warnings};
             }
             offset=end;
         }
         throw new Error("Incomplete PNG: IEND missing ("+bytes.length+" bytes received)");
+    }
+
+    function validateBMP24(bytes)
+    {
+        if(!(bytes instanceof Uint8Array)||bytes.length<54||bytes[0]!==66||bytes[1]!==77)
+        {
+            throw new Error("Instrument response is not a BMP file");
+        }
+        const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+        const fileSize=view.getUint32(2,true);
+        const pixelOffset=view.getUint32(10,true);
+        const headerSize=view.getUint32(14,true);
+        const width=view.getInt32(18,true),height=view.getInt32(22,true);
+        const rowSize=Math.ceil(width*3/4)*4;
+        if(fileSize!==bytes.length||headerSize<40||pixelOffset<14+headerSize||
+            width!==800||Math.abs(height)!==480||view.getUint16(26,true)!==1||
+            view.getUint16(28,true)!==24||view.getUint32(30,true)!==0||
+            pixelOffset+rowSize*Math.abs(height)>bytes.length)
+        {
+            throw new Error("Invalid BMP24 layout: "+width+" x "+height+
+                ", declared="+fileSize+", received="+bytes.length+", pixels="+pixelOffset);
+        }
+        return {width,height:Math.abs(height),bytes};
     }
 
     class RigolDS1000Z {
@@ -75,16 +121,26 @@
         const bytes=await this.scpi.execute(":WAV:DATA?",{binary:true});
         return decodeWaveform(bytes,preamble,channel);
       }
-      async screenshot()
+      async screenshot(format="PNG")
       {
-          // Limit each USBTMC request and log framing for the larger image transfer.
-          const bytes=await this.scpi.execute(":DISP:DATA? ON,0,PNG",
-              {binary:true,chunkSize:4096,trace:true});
-          const png=validatePNG(bytes);
+          if(format!=="PNG"&&format!=="BMP24")throw new Error("Unsupported screenshot format");
+          this.lastScreenshotBytes=null;
+          const bytes=await this.scpi.execute(":DISP:DATA? ON,OFF,"+format,
+              {binary:true,chunkSize:format==="PNG"?4096:65536,trace:true,packetReads:format==="PNG"});
+          // Preserve the untouched payload for diagnosis, including on CRC failure.
+          this.lastScreenshotBytes=bytes;
+          if(format==="BMP24")
+          {
+              const bmp=validateBMP24(bytes);
+              this.scpi.log("INFO","Validated BMP24 layout "+bmp.width+" x "+bmp.height+", "+bytes.length+" bytes");
+              return new Blob([bmp.bytes],{type:"image/bmp"});
+          }
+          const png=validatePNG(bytes,{discardBadText:true});
+          for(const warning of png.warnings)this.scpi.log("WARN",warning);
           this.scpi.log("INFO","Validated PNG "+png.width+" x "+png.height+", "+png.bytes.length+" bytes");
           return new Blob([png.bytes],{type:"image/png"});
       }
     }
 
-    Object.assign(scope, {RigolDS1000Z,validatePNG});
+    Object.assign(scope, {RigolDS1000Z,validatePNG,validateBMP24});
 })(globalThis.OSCILLOSCOPE);
