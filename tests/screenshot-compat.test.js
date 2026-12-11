@@ -5,18 +5,42 @@ require("../js/Waveform.js");
 require("../js/Rigol_DS1000Z.js");
 const {validatePNG,validateBMP24,USBTMC,makeHeader}=globalThis.OSCILLOSCOPE;
 
-test("bad text metadata can be discarded but bad image CRC cannot",function()
+const fixture=Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02000000004944415435af061e0000000049454e44ae426082","hex");
+
+function makeTextChunk(value,crc)
 {
-    const fixture=Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02000000004944415435af061e0000000049454e44ae426082","hex");
-    const text=Buffer.from("000000037445587441004200000000","hex");
-    const withText=Buffer.concat([fixture.subarray(0,33),text,fixture.subarray(33)]);
-    assert.throws(()=>validatePNG(withText),/CRC mismatch/);
-    const repaired=validatePNG(withText,{discardBadText:true});
+    const bytes=Buffer.from(value,"utf8");
+    const chunk=Buffer.alloc(12+bytes.length);
+    chunk.writeUInt32BE(bytes.length,0);
+    chunk.write("tEXt",4);
+    bytes.copy(chunk,8);
+    chunk.writeUInt32BE(crc,chunk.length-4);
+    return chunk;
+}
+
+test("Rigol reused IHDR checksums are discarded only with opt-in",function()
+{
+    const crc=fixture.readUInt32BE(29);
+    const text=["Author\0RIGOL","Source\0DSZ series","Description\0DSZ_Printing equipment output","Copyright\0RIGOL TECHNOLOGIES"]
+        .map(value=>makeTextChunk(value,crc));
+    const input=Buffer.concat([fixture.subarray(0,33),...text,fixture.subarray(33)]);
+    const original=Buffer.from(input);
+    assert.throws(()=>validatePNG(input),/CRC mismatch/);
+    const repaired=validatePNG(input,{allowRigolTextCRC:true});
     assert.deepEqual(Buffer.from(repaired.bytes),fixture);
-    assert.equal(repaired.warnings.length,1);
-    const corrupt=fixture.slice();corrupt[41]^=1;
-    assert.throws(()=>validatePNG(corrupt,{discardBadText:true}),/CRC mismatch/);
+    assert.equal(repaired.warnings.length,4);
+    assert.deepEqual(input,original);
 });
+
+test("unknown text CRC and image CRC corruption remain rejected",function()
+{
+    const input=Buffer.concat([fixture.subarray(0,33),makeTextChunk("Author\0RIGOL",0),fixture.subarray(33)]);
+    assert.throws(()=>validatePNG(input,{allowRigolTextCRC:true}),/CRC mismatch/);
+    const corrupt=Buffer.from(fixture);
+    corrupt[41]^=1;
+    assert.throws(()=>validatePNG(corrupt,{allowRigolTextCRC:true}),/CRC mismatch/);
+});
+
 test("BMP requires full pixel storage",function()
 {
     const bmp=new Uint8Array(54+800*480*3);
