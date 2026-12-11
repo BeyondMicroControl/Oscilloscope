@@ -12,11 +12,20 @@ function makeCommand(payload,tag) {
   return result;
 }
 
-function parseResponse(data,tag,limit) {
+function parseResponse(data,tag,limit,packetSize=512) {
   if(data.byteLength<12) throw new Error("Truncated USBTMC header");
   if(data.getUint8(0)!==2||data.getUint8(1)!==tag||data.getUint8(2)!==(tag^255)) throw new Error("Invalid USBTMC response ID/tag");
   const length=data.getUint32(4,true);
-  if(length>limit||data.byteLength<12+length||data.byteLength>12+Math.ceil(length/4)*4) throw new Error("Invalid USBTMC response length");
+  const actual=data.byteLength-12;
+  const detail="declared="+length+", received="+actual+", requested="+limit+", packet="+packetSize+", header="+Array.from(new Uint8Array(data.buffer,data.byteOffset,12),b=>b.toString(16).padStart(2,"0")).join(" ");
+  // Some devices pad to a USB packet boundary rather than a four-byte boundary.
+  // Never expose trailer bytes to the SCPI decoder.
+  const maxTrailer=Math.max(3,packetSize-1);
+  if(length>limit||actual<length||actual-length>maxTrailer) throw new Error("Invalid USBTMC response length ("+detail+")");
+  if(actual>Math.ceil(length/4)*4) {
+    // Extra alignment is tolerated, but recorded for hardware diagnosis.
+    console.debug("USBTMC extra trailer:",detail);
+  }
   return {payload:new Uint8Array(data.buffer,data.byteOffset+12,length).slice(),eom:!!(data.getUint8(8)&1)};
 }
 
@@ -44,8 +53,9 @@ class USBTMC {
       if(current.alternate.alternateSetting!==alt.alternateSetting) await device.selectAlternateInterface(intf.interfaceNumber,alt.alternateSetting);
       this.inEndpoint=alt.endpoints.find(e=>e.type==="bulk"&&e.direction==="in").endpointNumber;
       this.outEndpoint=alt.endpoints.find(e=>e.type==="bulk"&&e.direction==="out").endpointNumber;
+      this.packetSize=alt.endpoints.find(e=>e.type==="bulk"&&e.direction==="in").packetSize||512;
       this.tag=0;
-      return {product:device.productName,vendorId:device.vendorId,productId:device.productId,serial:device.serialNumber,interface:intf.interfaceNumber,inEndpoint:this.inEndpoint,outEndpoint:this.outEndpoint};
+      return {product:device.productName,vendorId:device.vendorId,productId:device.productId,serial:device.serialNumber,interface:intf.interfaceNumber,inEndpoint:this.inEndpoint,outEndpoint:this.outEndpoint,packetSize:this.packetSize};
     } catch(e){await this.closeDevice();throw e;} finally{this.busy=false;}
   }
   async closeDevice(){
@@ -80,9 +90,36 @@ class USBTMC {
       if(size<=0)throw new Error("Response exceeds configured limit");
       const tag=this.nextTag();
       await this.out(makeHeader(2,tag,size));
-      const r=await this.deadline(this.device.transferIn(this.inEndpoint,12+Math.ceil(size/4)*4));
+      const packetSize=this.packetSize||512;
+      const capacity=12+Math.ceil(size/4)*4;
+      const readSize=Math.ceil(capacity/packetSize)*packetSize;
+      let r=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
       if(r.status!=="ok"||!r.data)throw new Error("USB IN failed: "+r.status);
-      const {payload,eom}=parseResponse(r.data,tag,size);
+      // A boundary-aligned previous transfer may have left a zero-length packet.
+      if(r.data.byteLength===0){
+        r=await this.deadline(this.device.transferIn(this.inEndpoint,readSize));
+        if(r.status!=="ok"||!r.data)throw new Error("USB IN failed after empty packet: "+r.status);
+      }
+      if(r.data.byteLength<12)throw new Error("Truncated USBTMC header: "+r.data.byteLength+" bytes");
+      const declared=r.data.getUint32(4,true);
+      let data=r.data;
+      // Some Rigol firmware emits short USB packets inside one USBTMC message.
+      // Continue the same bulk read, without issuing a new REQUEST_DEV_DEP_MSG_IN.
+      if(declared<=size&&data.byteLength<12+declared){
+        const joined=new Uint8Array(12+declared+packetSize);
+        joined.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength));
+        let offset=data.byteLength;
+        while(offset<12+declared){
+          const remaining=12+declared-offset;
+          const next=await this.deadline(this.device.transferIn(this.inEndpoint,Math.ceil(remaining/packetSize)*packetSize));
+          if(next.status!=="ok"||!next.data||!next.data.byteLength)throw new Error("Incomplete USBTMC payload: declared="+declared+", received="+(offset-12));
+          if(offset+next.data.byteLength>joined.length)throw new Error("USBTMC continuation overflow");
+          joined.set(new Uint8Array(next.data.buffer,next.data.byteOffset,next.data.byteLength),offset);
+          offset+=next.data.byteLength;
+        }
+        data=new DataView(joined.buffer,0,offset);
+      }
+      const {payload,eom}=parseResponse(data,tag,size,packetSize);
       parts.push(payload);total+=payload.length;
       if(eom)break;
       if(!payload.length)throw new Error("Empty non-final USBTMC response");
