@@ -3,17 +3,37 @@ SCPI web interface for vibe analysis
 
 ## Oscilloscope Studio v0.3.1
 
-A dependency-free browser console for direct USBTMC communication with laboratory instruments. Initial target: RIGOL DS1202Z-E (USB VID 1AB1, PID 0517).
+A standalone, dependency-free, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Initial target: RIGOL DS1202Z-E (USB VID 1AB1, PID 0517).
 
-### Run locally on macOS
+### Standalone by design
 
-Open `index.html` directly in Chrome or Edge. All built-in JavaScript and CSS are loaded through explicit classic script and stylesheet tags; no HTTP server, module loader or build step is required. WebUSB availability depends on the browser and its security policy. If the browser does not permit WebUSB from a local file, use the hosted application at https://beyondmicrocontrol.github.io/Oscilloscope/ or optionally serve the repository locally:
+Oscilloscope Studio runs entirely in the browser. The browser communicates directly with the connected instrument through WebUSB. SCPI commands, screenshot acquisition and validation, waveform processing, rendering, measurement scripts, and file import/export are all handled locally.
 
-```sh
-python3 -m http.server 8000 --bind 127.0.0.1
-```
+- No local or remote application server, backend, USB proxy, or middleware.
+- No server-side processing, external runtime libraries, package installation, or build step.
+- No required network requests or Internet connection when running the local copy.
+- All application JavaScript and CSS are included through static classic script and stylesheet tags.
+- Measurement profiles and captured data are imported and exported using browser-native file handling.
 
-Then open http://localhost:8000.
+The application consists of ordinary HTML, JavaScript and CSS files. Keep the directory structure intact when copying the project.
+
+### Run directly from the filesystem
+
+1. Download or clone the repository, or copy its files from an existing local installation.
+2. Open `index.html` directly in a WebUSB-capable browser such as Chrome or Edge. The application runs from a `file://` URL.
+3. Connect the oscilloscope via USB and grant access when the browser prompts you.
+
+No server needs to be started. No Python, Node.js, npm, or command-line tools are required to run the application. Browser/OS support and USB device permissions still apply; WebUSB availability from local files depends on browser security policy.
+
+### Optional online edition
+
+[Launch Oscilloscope Studio on GitHub Pages](https://beyondmicrocontrol.github.io/Oscilloscope/).
+
+GitHub Pages is an optional static distribution of the same client-side HTML, JavaScript and CSS. Its web server delivers the application files only; it does not communicate with the oscilloscope, execute SCPI commands, process measurements, or store captured data. USB communication and all application processing still take place locally in the user's browser.
+
+The hosted edition is a convenience, not a dependency of the standalone application.
+
+### Connect the instrument
 
 Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Click Connect USB, select the Rigol, then Identify. The USB descriptor may identify it as DS1000Z Series rather than the precise model.
 
@@ -34,19 +54,22 @@ Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers
 
 ### Architecture
 
-- js/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
-- js/SCPI.js: text commands, binary blocks, sequential scripts and logging.
-- js/Rigol_DS1000Z.js: model-specific identification and PNG screenshot and NORMAL/BYTE waveform acquisition.
-- js/Studio.js: user interface, file import and export.
-- profiles/: example measurement profiles. Import never executes automatically.
+- res/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
+- res/SCPI.js: text commands, binary blocks, sequential scripts and logging.
+- res/Rigol_DS1000Z.js: model-specific identification and PNG screenshot and NORMAL/BYTE waveform acquisition.
+- res/Waveform.js: waveform calibration, statistics, Canvas rendering and CSV export.
+- res/LiveRefresh.js: client-side screenshot refresh scheduling.
+- res/Studio.js: user interface, file import and export.
+- res/studio.css: application styling.
+- res/read-only.json: example measurement profile. Import never executes automatically.
 
 JSON profiles accept a name, description, commands array, and optional measurements array. Each entry is one SCPI message; each query is read before continuing. Binary screenshots use a dedicated button. Manual waveform snapshots are supported; live native screenshots are supported, but no continuous numerical waveform acquisition or automatic capture flags yet. Commands can alter instrument state; inspect before running. The app does not set physical probe switches or establish electrical safety. Scope grounds are earth-referenced.
 
 Transport failures invalidate the connection; disconnect/reconnect, and power-cycle the instrument if pending I/O remains. Standard USBTMC framing is implemented; firmware-specific quirks, USBTMC class clear/abort, and sustained large-data transfer still need hardware testing. Instrument SCPI errors do not necessarily raise USB errors; query the error queue separately.
 
-### Tests
+### Optional development tests
 
-Run `npm test` (Node 18+). No npm dependencies. Tests exercise packet framing, response validation, binary block parsing and command sequencing using mocks. Physical instrument testing is still required.
+Node.js 18+ and `npm test` are used only for automated development checks. They are not required to launch or operate Oscilloscope Studio. No npm dependencies need to be installed. Tests exercise packet framing, response validation, binary block parsing and command sequencing using mocks. Physical instrument testing is still required.
 
 References: [RIGOL DS1000Z-E programming guide](https://www.batronix.com/files/Rigol/Oszilloskope/DS1000Z-E/DS1000Z-E-ProgrammingGuide.pdf), [USB-IF USBTMC specification](https://www.usb.org/document-library/test-measurement-class-specification).
 
@@ -74,7 +97,7 @@ The native display is now the primary panel. Connect USB and select Start live r
 
 Run, Stop and Single send :RUN, :STOP and :SING respectively. While live refresh is paused, they also request one PNG to update the display. A single acquisition may still be waiting for its trigger. Controls, scripts and waveform acquisition use the existing exclusive UI transaction guard; they can be used between live frames. A minimum 100 ms idle window is retained even at the shortest target interval. Pause remains available during a transfer. Unplugging or disconnecting the instrument stops refresh. The communication log retains up to 1500 recent entries, and exports count older entries removed.
 
-The screenshot transport and CRC validator are unchanged. BMP capture and raw image exports remain available. No server, modules, dependencies or build step are needed. Continuous calibrated waveform refresh and dual-channel display are planned for later increments.
+The screenshot transport and CRC validator are unchanged. BMP capture and raw image exports remain available. The live display runs entirely in the browser, including its refresh scheduling and USB communication. Continuous calibrated waveform refresh and dual-channel display are planned for later increments.
 
 Hardware acceptance:
 1. Connect the scope, start live refresh at 1 s and verify at least 10 consecutive correct PNGs.
