@@ -55,3 +55,6 @@ Select CH1 or CH2 and click Acquire waveform. The selected channel must be enabl
 
 ### USBTMC troubleshooting
 The driver tolerates packet-alignment trailers and assembles short bulk IN fragments belonging to the same USBTMC response. Length errors report declared/received/requested sizes and the 12-byte header. Export the communication log if identification still fails. These compatibility changes require hardware verification.
+
+### Screenshot integrity
+Screenshot acquisition uses 4096-byte USBTMC requests and logs each response frame (requested, declared, received, EOM, cumulative bytes). PNG chunks, CRCs and IEND are validated before display/download, followed by browser decoding. If capture fails, export the communication log for diagnosis. Hardware validation is required.

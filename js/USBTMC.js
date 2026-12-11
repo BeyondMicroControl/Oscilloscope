@@ -89,10 +89,10 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
         if(payload.length>65536)throw new Error("Command exceeds 64 KiB");
         await this.out(makeCommand(payload,this.nextTag()));
       }
-      async receive(){
+      async receive({chunkSize=this.chunkSize,onFrame=()=>{}}={}){
         const parts=[];let total=0;
         for(;;){
-          const size=Math.min(this.chunkSize,this.maxBytes-total);
+          const size=Math.min(chunkSize,this.maxBytes-total);
           if(size<=0)throw new Error("Response exceeds configured limit");
           const tag=this.nextTag();
           await this.out(makeHeader(2,tag,size));
@@ -127,6 +127,7 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
           }
           const {payload,eom}=parseResponse(data,tag,size,packetSize);
           parts.push(payload);total+=payload.length;
+          onFrame({tag,requested:size,declared,received:data.byteLength-12,initialBytes:r.data.byteLength,eom,total});
           if(eom)break;
           if(!payload.length)throw new Error("Empty non-final USBTMC response");
         }
@@ -134,16 +135,16 @@ globalThis.OSCILLOSCOPE = globalThis.OSCILLOSCOPE || {};
         for(const part of parts){result.set(part,offset);offset+=part.length;}
         return result;
       }
-      async transaction(command,read=false){
+      async transaction(command,read=false,options={}){
         if(!this.connected)throw new Error("Connect an instrument first");
         if(this.busy)throw new Error("Another USB transfer is active");
         this.busy=true;
-        try{await this.send(command);return read?await this.receive():undefined;}
+        try{await this.send(command);return read?await this.receive(options):undefined;}
         catch(e){await this.closeDevice();throw e;}
         finally{this.busy=false;}
       }
       write(command){return this.transaction(command);}
-      queryBinary(command){return this.transaction(command,true);}
+      queryBinary(command,options){return this.transaction(command,true,options);}
     }
 
     Object.assign(scope, {USBTMC,makeHeader,makeCommand,parseResponse});
