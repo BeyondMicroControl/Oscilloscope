@@ -2,7 +2,7 @@
 
 This document defines the basic coding conventions for contributing to Oscilloscope Studio. The main goals are readability, predictable structure, easy debugging, and compatibility with the existing vanilla JavaScript codebase.
 
-Adapted from the [original coding style guide](https://github.com/RetroAppleJS/RetroAppleJS.github.io/blob/main/docs/CODING_STYLE.md).
+Based on the [RetroAppleJS coding style guide](https://github.com/RetroAppleJS/RetroAppleJS.github.io/blob/main/docs/CODING_STYLE.md) and the [homeEditor JavaScript coding conventions](https://github.com/flyingzebra/homeEditor/blob/main/docs/CODING_CONVENTIONS.md). The latter takes precedence for browser-side object containers, instance naming, executable-block formatting and JSON-like data layout.
 
 ## 1. File Loading
 
@@ -16,7 +16,7 @@ All first-party JavaScript and CSS required by the **application and built-in UI
 <script src="js/SCPI.js"></script>
 ```
 
-The loading order in `index.html` must reflect dependencies between modules. Avoid hidden dependencies on files loaded indirectly by another module. JSON configuration belonging to the application should be declared in an appropriate static JavaScript source file rather than fetched as another application include.
+The loading order in `index.html` must reflect dependencies between modules. Avoid hidden dependencies on files loaded indirectly by another module. Default simulation data and JSON-like datasets belonging to a container must be declared inline inside that container, not retrieved using `fetch()` from a required external JSON file. Other built-in configuration may reside in explicitly loaded static JavaScript. An optional in-memory seed or user-initiated import may be supported, but must not be a required dependency. Standalone `file://` operation is a primary requirement; WebUSB permission remains subject to browser policy.
 
 **User-loaded code is a separate, ephemeral mechanism.** Users may upload their own measurement profiles or command scripts through dedicated user-facing tools. Such user-supplied content is runtime input, not part of the application's integral codebase: do not add it to `index.html`, bundle it into the application distribution, or treat its execution as an exception permitting the dynamic loading of built-in project modules. 
 
@@ -24,45 +24,51 @@ The loading order in `index.html` must reflect dependencies between modules. Avo
 
 ## 2. Object Containers
 
-Major subsystems should normally be grouped inside a clearly named object container.
+Use a **top-level named constructor function** for new browser-side object containers. Put public state and callable methods directly on `this`; keep internal helpers local to the constructor. Each instance must own its own mutable state and datasets.
 
 ```javascript
-var ACQUISITION =
+function Acquisition()
 {
-    channel: 1,
-    isRunning: false,
-    sampleCount: 0,
+    this.configuration = {
+        "channel": 1,
+        "sampleCount": 1200,
+        "supportedChannels": [1,2]
+    };
+    this.isRunning = false;
 
-    reset: function()
+    function validChannel(channel) { return channel === 1 || channel === 2; }
+
+    this.selectChannel = function(channel)
+    {
+        if (!validChannel(channel))
+        {
+            throw new RangeError("Invalid channel");
+        }
+        this.configuration.channel = channel;
+    };
+
+    this.reset = function()
     {
         this.isRunning = false;
-        this.sampleCount = 0;
-    },
+    };
+}
 
-    selectChannel: function(channel)
-    {
-        this.channel = channel;
-    }
-};
+var oAcquisition = new Acquisition();
 ```
 
-Use the following order inside an object:
+Group related constants/configuration, state, initialization and public methods in the same container. Keep private helpers local and expose only the public API required by consumers.
 
-1. constants and configuration
-2. state/properties
-3. initialization methods
-4. public methods
-5. helper/internal methods
+**Do not introduce** an IIFE, UMD wrapper, factory, `class`, `prototype` forwarding, `module.exports`, `export default`, or explicit `globalThis` assignment just to define a browser-side object container. A normal static classic script makes the top-level constructor available to subsequent classic scripts. Independent instances do not require classes.
 
-Keep related state and behaviour together rather than spreading one subsystem over unrelated global functions.
-
-Do not create classes merely for stylistic reasons. Prefer the existing object-container style unless inheritance or independent object instances are genuinely required.
+Existing classes and namespace wrappers may remain for compatibility until they are deliberately migrated. Preserve callers and behaviour when adapting actively modified code; avoid adding a second wrapper convention.
 
 ---
 
 ## 3. Naming
 
-Use descriptive names.
+Use descriptive names. Constructors use PascalCase. Public methods and properties normally use camelCase, with established technical names retained.
+
+**Primary instance naming:** use a lowercase `o` prefix followed by the constructor name, preserving capitalization, e.g. `var oAcquisition = new Acquisition();`. Clear established abbreviations are acceptable. For multiple instances, use descriptive suffixes, e.g. `oWaveformViewPreview`. Apply this to new and actively modified code; do not rename existing references solely for style.
 
 ```javascript
 waveformData
@@ -123,28 +129,22 @@ If the same algorithm appears more than once, consider extracting it into a reus
 
 ## 5. Global Namespace
 
-Avoid adding unnecessary global variables.
-
-Subsystem state should belong to its object container:
+Avoid unnecessary global variables. Top-level named constructors are the intended public entry points for classic scripts. Keep subsystem state inside its object instance and private helpers inside its constructor.
 
 ```javascript
-var DISPLAY =
+function Display()
 {
-    channel: 1,
-    zoom: 1,
-    offset: 0
-};
+    this.channel = 1;
+    this.zoom = 1;
+    this.offset = 0;
+}
+
+var oDisplay = new Display();
 ```
 
-instead of:
+Do not introduce an explicit global namespace or wrapper solely to expose a constructor. Consumers should call public methods instead of depending on internal data layout.
 
-```javascript
-var displayChannel;
-var displayZoom;
-var displayOffset;
-```
-
-Existing public globals used by the application may remain global when changing them would unnecessarily complicate the architecture.
+The existing `OSCILLOSCOPE` namespace and its public interfaces may remain while legacy components are migrated in focused changes. Do not remove them or rename callers solely for style.
 
 ---
 
@@ -155,11 +155,11 @@ Keep instrument and measurement logic separate from UI logic whenever practical.
 Prefer:
 
 ```javascript
-ACQUISITION.selectChannel(channel);
-UI.updateChannelStatus();
+oAcquisition.selectChannel(channel);
+oUI.updateChannelStatus();
 ```
 
-rather than making `ACQUISITION` directly manipulate unrelated DOM elements.
+rather than making `oAcquisition` directly manipulate unrelated DOM elements.
 
 UI event handlers should normally call subsystem methods rather than contain instrument or measurement logic themselves.
 
@@ -181,9 +181,7 @@ Do not place expensive DOM operations in acquisition or timing-critical code.
 
 ## 8. Formatting
 
-Use four spaces for indentation.
-
-Opening braces are placed on the next line:
+Use **four spaces**, never tabs. Use Allman braces for multiline executable blocks: functions, conditions, loops and exception handling.
 
 ```javascript
 if (isRunning)
@@ -196,11 +194,45 @@ else
 }
 ```
 
-The same style applies to functions, loops, objects, and conditionals.
+**Data literals are the exception:** object literal braces may follow `=` or `:` on the same line. JSON-like values are not executable blocks.
 
-Use semicolons consistently.
+A simple function may use a single-line declaration and body when the whole line is normally under 100 characters and easier to scan inline.
 
-Keep lines reasonably short and expressions readable.
+```javascript
+this.getChannel = function() { return this.channel; };
+function clone(x) { return JSON.parse(JSON.stringify(x)); }
+```
+
+Optional alignment of related assignments is acceptable when it genuinely improves readability. Use multiline Allman formatting for functions containing branching, loops or more complex logic. Do not compress `if`, `for` or `try` blocks just to save lines. The 100-character guideline applies to one-line functions, not all source lines.
+
+Use semicolons for assignments and expressions, but not after function declarations.
+
+### 8.1. JSON-like datasets
+
+Prefer compact arrays of simple scalar values, omitting unnecessary spaces after commas in compact data arrays. Keep substantial records and nested structures multiline, with one logical object per multiline block in complex arrays.
+
+```javascript
+this.DB = {
+    "channels": [
+        {
+            "id": 1,
+            "coupling": ["DC","AC","GND"],
+            "probeFactors": [1,10,100]
+        },
+        {
+            "id": 2,
+            "coupling": ["DC","AC","GND"],
+            "probeFactors": [1,10,100]
+        }
+    ]
+};
+```
+
+- Wrap long arrays when needed for readability, not because of automatic pretty-printing.
+- Small result objects may remain inline, e.g. `{ count: 1200, channel: 1 }`.
+- Static datasets should use JSON-compatible literals: double-quoted keys and strings, no trailing commas, and no functions inside data.
+- JavaScript comments may surround records; standalone JSON cannot contain comments.
+- Avoid both sprawling pretty-printing and unreadable minification.
 
 ---
 
@@ -271,7 +303,19 @@ When refactoring:
 - avoid changing public interfaces unnecessarily;
 - test affected instrument and application paths.
 
-New code should fit the existing architecture rather than creating a second competing coding pattern.
+Apply the constructor and formatting conventions to new and actively modified code. Avoid formatting-only rewrites of unrelated legacy files unless explicitly requested. Document exceptions that improve clarity or compatibility. Preserve existing public APIs during incremental migration.
+
+## Review Checklist
+
+- [ ] Named plain constructor with public members directly on `this`.
+- [ ] Primary instance uses an `o`-prefixed name.
+- [ ] Mutable defaults are per-instance and inline; no required external JSON request.
+- [ ] Allman braces for multiline executable blocks; compact simple functions where helpful.
+- [ ] Short scalar arrays compact; nested data structures readable.
+- [ ] No unnecessary wrappers, factories, prototype forwarding or browser module exports.
+- [ ] All built-in scripts and styles loaded explicitly in `index.html`.
+- [ ] Public API compatible with existing callers; separate instances and relevant instrument operations tested.
+- [ ] Browser demo works from `file://`, subject to browser WebUSB policy.
 
 ---
 
