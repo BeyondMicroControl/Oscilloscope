@@ -67,11 +67,29 @@
         }finally{$("file").value="";}
       });
       $("capture").onclick=()=>act(async()=>{
-        const blob=await rigol.screenshot();
+        // Do not display or offer a partially decoded screenshot.
+        $("screen").hidden=true;
+        $("savePNG").hidden=true;
         if(imageURL)URL.revokeObjectURL(imageURL);
-        imageURL=URL.createObjectURL(blob);
-        $("screen").src=imageURL;$("screen").hidden=false;
-        $("savePNG").hidden=false;$("savePNG").href=imageURL;
+        imageURL=null;
+        const blob=await rigol.screenshot();
+        const candidate=URL.createObjectURL(blob);
+        try
+        {
+            const image=new Image();
+            image.src=candidate;
+            await image.decode();
+            imageURL=candidate;
+            $("screen").src=imageURL;
+            $("screen").hidden=false;
+            $("savePNG").href=imageURL;
+            $("savePNG").hidden=false;
+        }
+        catch(error)
+        {
+            URL.revokeObjectURL(candidate);
+            throw new Error("PNG decoding failed: "+error.message);
+        }
       });
 
       const view=new WaveformView($("waveCanvas"),$("waveCursor"));
