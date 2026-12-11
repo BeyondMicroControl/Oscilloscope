@@ -65,12 +65,11 @@ function isQuery(command)
     return false;
 }
 
-function SCPI(transport,logger = () =>
-{
-})
+function SCPI(transport,logger = () => {})
 {
     this.transport = transport;
     this.log = logger;
+
     this.execute = async function(command,{binary = false,chunkSize,trace = false,raw = false,packetReads = false,exactBlock = false} = {})
     {
         command = command.trim();
@@ -108,6 +107,7 @@ function SCPI(transport,logger = () =>
         this.log("RX",response);
         return response;
     };
+
     this.script = async function(lines)
     {
         const results = [];

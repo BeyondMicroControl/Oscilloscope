@@ -17,7 +17,7 @@ function Studio()
     const logElement = $("log");
     const LOG_LIMIT = 1500;
     const connectedControls = document.querySelectorAll("[data-connected]");
-    const record = (direction,message) =>
+    function record(direction,message)
     {
         const line = {time:new Date().toISOString(),direction,message:String(message)};
         log.push(line);
@@ -33,11 +33,10 @@ function Studio()
             logElement.textContent += line.time.slice(11,23)+" "+direction+"  "+line.message+"\n";
         }
         logElement.scrollTop = logElement.scrollHeight;
-    };
+    }
     const oSCPI = new SCPI(oUSBTMC,record);
     const oRigolDS1000Z = new RigolDS1000Z(oSCPI);
-    const oLiveRefresh = new LiveRefresh(
-    {
+    const oLiveRefresh = new LiveRefresh({
         capture:() => act(() => updateScreen("PNG",true)),
         canCapture:() => oUSBTMC.connected && !isBusy,
         onChange:(running,reason) =>

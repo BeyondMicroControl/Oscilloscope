@@ -1,21 +1,21 @@
 "use strict";
 
-function crc32(bytes,start,end)
-{
-    let crc = 0xffffffff;
-    for (let i = start;i<end;i++)
-    {
-        crc^=bytes[i];
-        for (let bit = 0;bit<8;bit++)
-        {
-            crc = (crc>>>1)^((crc&1) ? 0xedb88320:0);
-        }
-    }
-    return (crc^0xffffffff)>>>0;
-}
-
 function validatePNG(bytes,{allowRigolTextCRC = false} = {})
 {
+    function crc32(bytes,start,end)
+    {
+        let crc = 0xffffffff;
+        for (let i = start;i<end;i++)
+        {
+            crc^=bytes[i];
+            for (let bit = 0;bit<8;bit++)
+            {
+                crc = (crc>>>1)^((crc&1) ? 0xedb88320:0);
+            }
+        }
+        return (crc^0xffffffff)>>>0;
+    }
+
     const signature = [137,80,78,71,13,10,26,10];
     if (!(bytes instanceof Uint8Array) || !signature.every((v,i) => bytes[i] === v))
     {
@@ -121,10 +121,12 @@ function validateBMP24(bytes)
 function RigolDS1000Z(scpi)
 {
     this.scpi = scpi;
+
     this.identify = function()
     {
         return this.scpi.execute("*IDN?");
     };
+
     this.waveform = async function(channel)
     {
         if (channel !== 1 && channel !== 2)
@@ -145,6 +147,7 @@ function RigolDS1000Z(scpi)
         const bytes = await this.scpi.execute(":WAV:DATA?",{binary:true});
         return decodeWaveform(bytes,preamble,channel);
     };
+
     this.screenshot = async function(format = "PNG")
     {
         if (format !== "PNG" && format !== "BMP24")

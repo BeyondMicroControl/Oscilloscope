@@ -66,11 +66,13 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             return Boolean(this.device?.opened);
         }
     });
+
     this.nextTag = function()
     {
         this.tag = this.tag%255+1;
         return this.tag;
     };
+
     this.connect = async function(filters = [{vendorId:0x1ab1}])
     {
         if (this.busy || this.device)
@@ -120,6 +122,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             this.busy = false;
         }
     };
+
     this.closeDevice = async function()
     {
         const d = this.device;
@@ -145,6 +148,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             }
         }
     };
+
     this.disconnect = async function()
     {
         if (this.busy)
@@ -153,6 +157,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         }
         await this.closeDevice();
     };
+
     this.deadline = async function(promise)
     {
         let timer;
@@ -168,6 +173,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             clearTimeout(timer);
         }
     };
+
     this.out = async function(packet)
     {
         const r = await this.deadline(this.device.transferOut(this.outEndpoint,packet));
@@ -176,6 +182,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             throw new Error("USB OUT failed: "+r.status+" ("+r.bytesWritten+" bytes)");
         }
     };
+
     this.send = async function(command)
     {
         const payload = new TextEncoder().encode(command.replace(/[\r\n]+$/,"")+"\n");
@@ -185,6 +192,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         }
         await this.out(makeCommand(payload,this.nextTag()));
     };
+
     this.readMessage = async function(size, {packetReads = false} = {})
     {
         if (!Number.isInteger(size) || size <= 0 || size>this.maxBytes)
@@ -252,9 +260,8 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             initialBytes:first.byteLength,packets
         };
     };
-    this.receive = async function({chunkSize = this.chunkSize,onFrame = () =>
-    {
-    },packetReads = false} = {})
+
+    this.receive = async function({chunkSize = this.chunkSize,onFrame = () => {},packetReads = false} = {})
     {
         const parts = [];
         let total = 0;
@@ -287,9 +294,8 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         }
         return result;
     };
-    this.readExactly = async function(length,{packetReads = true,onFrame = () =>
-    {
-    },phase = "data"} = {})
+
+    this.readExactly = async function(length,{packetReads = true,onFrame = () => {},phase = "data"} = {})
     {
         if (!Number.isInteger(length) || length<1 || length>this.maxBytes)
         {
@@ -316,9 +322,8 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         }
         return {payload:output,eom};
     };
-    this.receiveBlock = async function({onFrame = () =>
-    {
-    },packetReads = true} = {})
+
+    this.receiveBlock = async function({onFrame = () => {},packetReads = true} = {})
     {
         // Some Rigol screenshot implementations need the definite-length
         // block header requested separately before the image data.
@@ -362,6 +367,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         }
         return image.payload;
     };
+
     this.transaction = async function(command,read = false,options = {})
     {
         if (!this.connected)
@@ -388,10 +394,12 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
             this.busy = false;
         }
     };
+
     this.write = function(command)
     {
         return this.transaction(command);
     };
+
     this.queryBinary = function(command,options)
     {
         return this.transaction(command,true,options);

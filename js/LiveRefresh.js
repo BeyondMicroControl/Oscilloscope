@@ -1,8 +1,6 @@
 "use strict";
 
-function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
-{
-},schedule = (fn,ms) => setTimeout(fn,ms),cancel = id => clearTimeout(id),now = () => performance.now()})
+function LiveRefresh({capture,canCapture,interval = 1000,onChange = () => {},schedule = (fn,ms) => setTimeout(fn,ms),cancel = id => clearTimeout(id),now = () => performance.now()})
 {
     this.capture = capture;
     this.canCapture = canCapture;
@@ -14,6 +12,7 @@ function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
     this.running = false;
     this.inFlight = false;
     this.timer = null;
+
     this.start = function()
     {
         if (this.running)
@@ -27,6 +26,7 @@ function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
             this.queue(0);
         }
     };
+
     this.stop = function(reason = "Paused")
     {
         if (this.timer !== null)
@@ -41,6 +41,7 @@ function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
         this.running = false;
         this.onChange(false,reason);
     };
+
     this.setInterval = function(milliseconds)
     {
         if (!Number.isFinite(milliseconds) || milliseconds<250 || milliseconds>10000)
@@ -49,6 +50,7 @@ function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
         }
         this.interval = milliseconds;
     };
+
     this.queue = function(delay)
     {
         if (!this.running || this.timer !== null)
@@ -61,6 +63,7 @@ function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
             return this.tick();
         },delay);
     };
+
     this.tick = async function()
     {
         if (!this.running || this.inFlight)

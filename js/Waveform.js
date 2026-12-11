@@ -73,6 +73,7 @@ function WaveformView(canvas,info)
         this.cursor = null;
         this.draw();
     });
+
     this.setWave = function(w)
     {
         this.wave = w;
@@ -80,12 +81,14 @@ function WaveformView(canvas,info)
         this.center = .5;
         this.draw();
     };
+
     this.setView = function(zoom,center)
     {
         this.zoom = zoom;
         this.center = center;
         this.draw();
     };
+
     this.draw = function()
     {
         const c = this.canvas,r = c.getBoundingClientRect(),dpr = window.devicePixelRatio || 1,W = Math.max(1,r.width),H = Math.max(1,r.height);
