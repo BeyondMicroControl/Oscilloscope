@@ -13,7 +13,7 @@ Clone the repository and from its root run:
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open http://localhost:8000 in Chrome or Edge. HTTPS static hosting (e.g. GitHub Pages) also works; no server-side USB bridge is required. Do not open index.html directly as a file.
+Open https://beyondmicrocontrol.github.io/Oscilloscope/ in Chrome or Edge. HTTPS static hosting (e.g. GitHub Pages) also works; no server-side USB bridge is required. Do not open index.html directly as a file.
 
 Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Click Connect USB, select the Rigol, then Identify. The USB descriptor may identify it as DS1000Z Series rather than the precise model.
 
