@@ -157,6 +157,347 @@ function RigolDS1000Z(scpi)
     this.scpi = scpi;
     this.lastScreenshotBytes = null;
 
+
+    // The configuration API accepts SI units and abstract values, not SCPI.
+    const probeRatios = [0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000];
+    const slopes = {RISING:"POS",FALLING:"NEG",EITHER:"RFAL"};
+    const sweeps = {AUTO:"AUTO",NORMAL:"NORM",SINGLE:"SING"};
+    const timeModes = {MAIN:"MAIN",ROLL:"ROLL",XY:"XY"};
+
+    function channelPrefix(channel)
+    {
+        if (channel !== 1 && channel !== 2)
+        {
+            throw new RangeError("Unsupported channel: "+channel);
+        }
+        return ":CHAN"+channel;
+    }
+
+    function validateSettings(settings,rules)
+    {
+        if (!settings || typeof settings !== "object" || Array.isArray(settings) ||
+            !Object.keys(settings).length)
+        {
+            throw new TypeError("Expected a nonempty settings object");
+        }
+        for (const [key,value] of Object.entries(settings))
+        {
+            if (!Object.prototype.hasOwnProperty.call(rules,key) || !rules[key](value))
+            {
+                throw new RangeError("Unsupported or invalid setting: "+key);
+            }
+        }
+        return {...settings};
+    }
+
+    function finite(value) { return typeof value === "number" && Number.isFinite(value); }
+    function positive(value) { return finite(value) && value > 0; }
+    function bool(value) { return typeof value === "boolean"; }
+    function has(map,value) { return typeof value === "string" && Object.prototype.hasOwnProperty.call(map,value); }
+
+    function responseText(response,command)
+    {
+        if (typeof response !== "string" || !response.trim())
+        {
+            throw new Error("Missing instrument response: "+command);
+        }
+        return response.trim();
+    }
+
+    function numberResponse(response,command)
+    {
+        const value = responseText(response,command);
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value) || !Number.isFinite(Number(value)))
+        {
+            throw new Error("Invalid numeric instrument response: "+command+" "+value);
+        }
+        return Number(value);
+    }
+
+    function enumResponse(response,command,values)
+    {
+        const value = responseText(response,command).toUpperCase();
+        if (!values.includes(value))
+        {
+            throw new Error("Unexpected instrument response: "+command+" "+value);
+        }
+        return value;
+    }
+
+    function boolResponse(response,command)
+    {
+        return enumResponse(response,command,["0","1","OFF","ON"]) === "1" ||
+            String(response).trim().toUpperCase() === "ON";
+    }
+
+    function reverse(map,value)
+    {
+        return Object.keys(map).find(key => map[key] === value);
+    }
+
+    function result(requested,actual)
+    {
+        const mismatches = [];
+        for (const [field,expected] of Object.entries(requested))
+        {
+            const observed = actual[field];
+            const equal = typeof expected === "number" && typeof observed === "number" ?
+                Math.abs(expected-observed) <= Math.max(Math.abs(expected),Math.abs(observed))*1e-6 :
+                expected === observed;
+            if (!equal)
+            {
+                mismatches.push({field,requested:expected,actual:observed});
+            }
+        }
+        return {requested,actual,mismatches};
+    }
+
+    const q = command => this.scpi.execute(command);
+    async function readNumber(command) { return numberResponse(await q(command),command); }
+    async function readEnum(command,values) { return enumResponse(await q(command),command,values); }
+    async function readBool(command) { return boolResponse(await q(command),command); }
+
+    this.getChannelSettings = async function(channel)
+    {
+        const prefix = channelPrefix(channel);
+        const unit = await readEnum(prefix+":UNIT?",["VOLT","WATT","AMP","UNKN"]);
+        const enabled = await readBool(prefix+":DISP?");
+        const coupling = await readEnum(prefix+":COUP?",["DC","AC","GND"]);
+        const probeRatio = await readNumber(prefix+":PROB?");
+        const scale = await readNumber(prefix+":SCAL?");
+        const offset = await readNumber(prefix+":OFFS?");
+        const bandwidth = await readEnum(prefix+":BWL?",["OFF","20M"]);
+        const inverted = await readBool(prefix+":INV?");
+        if (!positive(scale) || !positive(probeRatio))
+        {
+            throw new Error("Invalid channel scale or probe ratio");
+        }
+        return {channel,enabled,coupling,probeRatio,unit:unit === "VOLT" ? "V" : unit,
+            voltsPerDiv:unit === "VOLT" ? scale : null,offset:unit === "VOLT" ? offset : null,
+            bandwidthLimitHz:bandwidth === "OFF" ? null : 20000000,inverted};
+    };
+
+    this.configureChannel = async function(channel,settings)
+    {
+        const prefix = channelPrefix(channel);
+        const requested = validateSettings(settings,{
+            enabled:bool,coupling:value => ["DC","AC","GND"].includes(value),
+            probeRatio:value => probeRatios.includes(value),voltsPerDiv:positive,
+            offset:finite,bandwidthLimitHz:value => value === null || value === 20000000,
+            inverted:bool,unit:value => value === "V"
+        });
+        // Validate dependent voltage ranges using the selected or current probe ratio.
+        if ("voltsPerDiv" in requested)
+        {
+            const ratio = requested.probeRatio ?? await readNumber(prefix+":PROB?");
+            if (!positive(ratio) || requested.voltsPerDiv < 0.001*ratio*(1-1e-9) ||
+                requested.voltsPerDiv > 10*ratio*(1+1e-9))
+            {
+                throw new RangeError("Vertical scale outside the range for this probe ratio");
+            }
+        }
+        if (("voltsPerDiv" in requested || "offset" in requested) && !("unit" in requested))
+        {
+            if (await readEnum(prefix+":UNIT?",["VOLT","WATT","AMP","UNKN"]) !== "VOLT")
+            {
+                throw new Error("Voltage settings require unit V; explicitly request unit: V");
+            }
+        }
+        // Probe ratio precedes scale; scale precedes offset. Disable last.
+        const fields = [
+            ["unit","UNIT",() => "VOLT"],
+            ["probeRatio","PROB",String],["coupling","COUP",String],
+            ["voltsPerDiv","SCAL",String],["offset","OFFS",String],
+            ["bandwidthLimitHz","BWL",value => value === null ? "OFF" : "20M"],
+            ["inverted","INV",value => value ? "ON" : "OFF"]
+        ];
+        if (requested.enabled === true)
+        {
+            await q(prefix+":DISP ON");
+        }
+        for (const [field,command,encode] of fields)
+        {
+            if (field in requested)
+            {
+                await q(prefix+":"+command+" "+encode(requested[field]));
+            }
+        }
+        if (requested.enabled === false)
+        {
+            await q(prefix+":DISP OFF");
+        }
+        return result(requested,await this.getChannelSettings(channel));
+    };
+
+    this.getTimebaseSettings = async function()
+    {
+        const mode = await readEnum(":TIM:MODE?",Object.values(timeModes));
+        const delayed = await readBool(":TIM:DEL:ENAB?");
+        const secondsPerDiv = await readNumber(":TIM:MAIN:SCAL?");
+        const offsetSeconds = await readNumber(":TIM:MAIN:OFFS?");
+        if (!positive(secondsPerDiv))
+        {
+            throw new Error("Invalid timebase scale");
+        }
+        return {mode,delayed,secondsPerDiv,offsetSeconds};
+    };
+
+    this.configureTimebase = async function(settings)
+    {
+        const requested = validateSettings(settings,{
+            mode:value => value === "MAIN" || value === "ROLL",
+            delayed:value => value === false,
+            secondsPerDiv:value => finite(value) && value >= 2e-9 && value <= 50,
+            offsetSeconds:finite
+        });
+        if ("secondsPerDiv" in requested)
+        {
+            const mode = requested.mode ?? await readEnum(":TIM:MODE?",Object.values(timeModes));
+            if (mode === "XY" || (mode === "ROLL" && requested.secondsPerDiv < 0.1))
+            {
+                throw new RangeError("Unsupported scale for current timebase mode");
+            }
+        }
+        if ("mode" in requested)
+        {
+            await q(":TIM:MODE "+requested.mode);
+        }
+        if ("delayed" in requested)
+        {
+            await q(":TIM:DEL:ENAB OFF");
+        }
+        if ("secondsPerDiv" in requested)
+        {
+            await q(":TIM:MAIN:SCAL "+requested.secondsPerDiv);
+        }
+        if ("offsetSeconds" in requested)
+        {
+            await q(":TIM:MAIN:OFFS "+requested.offsetSeconds);
+        }
+        return result(requested,await this.getTimebaseSettings());
+    };
+
+    this.getTriggerSettings = async function()
+    {
+        const mode = responseText(await q(":TRIG:MODE?"),":TRIG:MODE?").toUpperCase();
+        const sweep = reverse(sweeps,await readEnum(":TRIG:SWE?",Object.values(sweeps)));
+        if (mode !== "EDGE")
+        {
+            return {mode,sweep,source:null,slope:null,levelVolts:null};
+        }
+        const rawSource = await readEnum(":TRIG:EDGE:SOUR?",["CHAN1","CHAN2","AC","EXT"]);
+        const source = rawSource === "CHAN1" ? 1 : rawSource === "CHAN2" ? 2 : rawSource;
+        const slope = reverse(slopes,await readEnum(":TRIG:EDGE:SLOP?",Object.values(slopes)));
+        let levelVolts = null;
+        if (typeof source === "number" &&
+            await readEnum(channelPrefix(source)+":UNIT?",["VOLT","WATT","AMP","UNKN"]) === "VOLT")
+        {
+            levelVolts = await readNumber(":TRIG:EDGE:LEV?");
+        }
+        return {mode,sweep,source,slope,levelVolts};
+    };
+
+    this.configureTrigger = async function(settings)
+    {
+        const requested = validateSettings(settings,{
+            mode:value => value === "EDGE",source:value => value === 1 || value === 2,
+            slope:value => has(slopes,value),levelVolts:finite,sweep:value => has(sweeps,value)
+        });
+        const edgeFields = ["source","slope","levelVolts"].some(field => field in requested);
+        if (edgeFields && !("mode" in requested) &&
+            responseText(await q(":TRIG:MODE?"),":TRIG:MODE?").toUpperCase() !== "EDGE")
+        {
+            throw new Error("Edge settings require mode EDGE");
+        }
+        if ("levelVolts" in requested)
+        {
+            let source = requested.source;
+            if (source === undefined)
+            {
+                const raw = await readEnum(":TRIG:EDGE:SOUR?",["CHAN1","CHAN2","AC","EXT"]);
+                source = raw === "CHAN1" ? 1 : raw === "CHAN2" ? 2 : null;
+            }
+            if (source === null ||
+                await readEnum(channelPrefix(source)+":UNIT?",["VOLT","WATT","AMP","UNKN"]) !== "VOLT")
+            {
+                throw new Error("Trigger level requires a voltage channel source");
+            }
+        }
+        if ("mode" in requested)
+        {
+            await q(":TRIG:MODE EDGE");
+        }
+        if ("source" in requested)
+        {
+            await q(":TRIG:EDGE:SOUR CHAN"+requested.source);
+        }
+        if ("slope" in requested)
+        {
+            await q(":TRIG:EDGE:SLOP "+slopes[requested.slope]);
+        }
+        if ("levelVolts" in requested)
+        {
+            await q(":TRIG:EDGE:LEV "+requested.levelVolts);
+        }
+        if ("sweep" in requested)
+        {
+            await q(":TRIG:SWE "+sweeps[requested.sweep]);
+        }
+        return result(requested,await this.getTriggerSettings());
+    };
+
+    this.getAcquisitionStatus = async function()
+    {
+        const raw = await readEnum(":TRIG:STAT?",["TD","WAIT","RUN","AUTO","STOP"]);
+        const states = {TD:"TRIGGERED",WAIT:"WAITING",RUN:"RUNNING",AUTO:"AUTO",STOP:"STOPPED"};
+        return {state:states[raw],raw,isStopped:raw === "STOP"};
+    };
+
+    this.getAcquisitionSettings = async function()
+    {
+        const raw = await readEnum(":ACQ:TYPE?",["NORM","AVER","PEAK","HRES"]);
+        const modes = {NORM:"NORMAL",AVER:"AVERAGE",PEAK:"PEAK",HRES:"HIGH_RESOLUTION"};
+        const depth = responseText(await q(":ACQ:MDEP?"),":ACQ:MDEP?");
+        const memoryDepth = depth.toUpperCase() === "AUTO" ? "AUTO" : numberResponse(depth,":ACQ:MDEP?");
+        const sampleRateHz = await readNumber(":ACQ:SRAT?");
+        if ((memoryDepth !== "AUTO" && (!Number.isInteger(memoryDepth) || memoryDepth <= 0)) ||
+            sampleRateHz < 0)
+        {
+            throw new Error("Invalid acquisition settings");
+        }
+        const averages = raw === "AVER" ? await readNumber(":ACQ:AVER?") : null;
+        if (averages !== null && (!Number.isInteger(averages) || averages < 2 || averages > 1024))
+        {
+            throw new Error("Invalid acquisition average count");
+        }
+        return {mode:modes[raw],memoryDepth,sampleRateHz,averages};
+    };
+
+    this.getInstrumentErrors = async function(maxEntries = 32)
+    {
+        if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 100)
+        {
+            throw new RangeError("Error queue limit must be 1–100");
+        }
+        const errors = [];
+        for (let i = 0;i<maxEntries;i++)
+        {
+            const raw = responseText(await q(":SYST:ERR?"),":SYST:ERR?");
+            const match = /^([+-]?\d+)\s*,\s*(.+)$/.exec(raw);
+            if (!match || !Number.isSafeInteger(Number(match[1])))
+            {
+                throw new Error("Invalid instrument error response: "+raw);
+            }
+            const error = {code:Number(match[1]),message:match[2].replace(/^"|"$/g,""),raw};
+            if (error.code === 0)
+            {
+                return {errors,complete:true};
+            }
+            errors.push(error);
+        }
+        return {errors,complete:false};
+    };
+
     this.getCapabilities = function()
     {
         return {
@@ -165,7 +506,15 @@ function RigolDS1000Z(scpi)
             "waveformDescription": "NORMAL mode · 1200 display samples maximum · single-channel snapshot.",
             "screenshotFormats": ["PNG","BMP"],
             "liveScreenshot": true,
-            "acquisition": ["run","stop","single"]
+            "acquisition": ["run","stop","single"],
+            "configuration": {
+                "channel": {fields:["enabled","coupling","probeRatio","voltsPerDiv","offset","bandwidthLimitHz","inverted","unit"],couplings:["DC","AC","GND"],probeRatios:[...probeRatios],bandwidthLimitsHz:[null,20000000],units:["V"]},
+                "timebase": {fields:["mode","delayed","secondsPerDiv","offsetSeconds"],modes:["MAIN","ROLL"],delayedValues:[false],secondsPerDivRange:[2e-9,50]},
+                "trigger": {fields:["mode","source","slope","levelVolts","sweep"],modes:["EDGE"],sources:[1,2],slopes:Object.keys(slopes),sweeps:Object.keys(sweeps)},
+                "acquisitionStatus": true,
+                "acquisitionSettings": true,
+                "instrumentErrors": true
+            }
         };
     };
 
