@@ -2,7 +2,7 @@
 
 function StudioURL()
 {
-    const allowed = ["name","script","interval","channel"];
+    const allowed = ["name","script","interval","channel","step"];
     this.url = "";
     this.uri = {};
 

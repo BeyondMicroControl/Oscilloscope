@@ -21,3 +21,6 @@
 .binding button {margin-top:8px}
 #report {min-height:150px}
 @media(max-width:850px){.tool-grid,.tool-fields{grid-template-columns:1fr}}
+
+.board-marker.active-point {outline:3px solid #8be3d3}
+[hidden] {display:none!important}

@@ -130,7 +130,8 @@ function PCBSession()
         for (const binding of step.bindings)
         {
             if (!["CH1","CH2","EXT trigger input","AUX / trigger output","DMM","Logic analyser","Generator","Power supply","Other"].includes(binding.role) ||
-                !this.points.some(p => p.id === binding.pointId) ||
+                (binding.pointId && !this.points.some(p => p.id === binding.pointId)) ||
+                (!binding.pointId && !binding.location?.trim()) ||
                 (binding.referenceId && !this.points.some(p => p.id === binding.referenceId)) ||
                 (binding.toolId && !this.inventory.items.some(item => item.id === binding.toolId)) ||
                 (binding.accessoryId && !this.inventory.items.some(item => item.id === binding.accessoryId)))
@@ -138,7 +139,8 @@ function PCBSession()
                 throw new Error("Binding refers to an unknown point or equipment item");
             }
             bindings.push({
-                role:binding.role, pointId:binding.pointId, referenceId:binding.referenceId || "",
+                role:binding.role, pointId:binding.pointId || "", referenceId:binding.referenceId || "",
+                location:text(binding.location ?? ""), referenceLocation:text(binding.referenceLocation ?? ""),
                 toolId:binding.toolId || "", accessoryId:binding.accessoryId || "",
                 setup:text(binding.setup ?? "")
             });
@@ -148,9 +150,12 @@ function PCBSession()
             bindings, powerState:text(step.powerState ?? "",160),
             expected:text(step.expected ?? ""), safety:text(step.safety ?? ""),
             observed:text(step.observed ?? ""),
+            script:text(step.script ?? "",8192), scopeChannel:text(step.scopeChannel ?? "1",8),
+            scopeInterval:text(step.scopeInterval ?? "1000",8),
             status:["planned","measured","inconclusive","skipped"].includes(step.status) ? step.status : "planned"
         };
         if (!entry.title.trim())throw new Error("Measurement title is required");
+        if (!["1","2","3","4"].includes(entry.scopeChannel) || !["250","500","1000","2000","5000"].includes(entry.scopeInterval))throw new Error("Invalid scope launch settings");
         this.steps.push(entry);
         return entry;
     };
