@@ -1,7 +1,7 @@
 # Oscilloscope
 SCPI web interface for vibe analysis
 
-## Oscilloscope Studio v0.2
+## Oscilloscope Studio v0.3.1
 
 A dependency-free browser console for direct USBTMC communication with laboratory instruments. Initial target: RIGOL DS1202Z-E (USB VID 1AB1, PID 0517).
 
@@ -40,7 +40,7 @@ Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). Browser application scripts
 - js/Studio.js: user interface, file import and export.
 - profiles/: example measurement profiles. Import never executes automatically.
 
-JSON profiles accept a name, description, commands array, and optional measurements array. Each entry is one SCPI message; each query is read before continuing. Binary screenshots use a dedicated button. Manual waveform snapshots are supported; no continuous acquisition or automatic capture flags yet. Commands can alter instrument state; inspect before running. The app does not set physical probe switches or establish electrical safety. Scope grounds are earth-referenced.
+JSON profiles accept a name, description, commands array, and optional measurements array. Each entry is one SCPI message; each query is read before continuing. Binary screenshots use a dedicated button. Manual waveform snapshots are supported; live native screenshots are supported, but no continuous numerical waveform acquisition or automatic capture flags yet. Commands can alter instrument state; inspect before running. The app does not set physical probe switches or establish electrical safety. Scope grounds are earth-referenced.
 
 Transport failures invalidate the connection; disconnect/reconnect, and power-cycle the instrument if pending I/O remains. Standard USBTMC framing is implemented; firmware-specific quirks, USBTMC class clear/abort, and sustained large-data transfer still need hardware testing. Instrument SCPI errors do not necessarily raise USB errors; query the error queue separately.
 
@@ -51,7 +51,7 @@ Run `npm test` (Node 18+). No npm dependencies. Tests exercise packet framing, r
 References: [RIGOL DS1000Z-E programming guide](https://www.batronix.com/files/Rigol/Oszilloskope/DS1000Z-E/DS1000Z-E-ProgrammingGuide.pdf), [USB-IF USBTMC specification](https://www.usb.org/document-library/test-measurement-class-specification).
 
 ### Waveform acquisition (v0.2)
-Select CH1 or CH2 and click Acquire waveform. The selected channel must be enabled. NORMAL/BYTE mode retrieves up to 1200 display points, not deep acquisition memory. For stable data, stop the scope manually first; the app does not change run/stop state. Calibration is read from the ten-field waveform preamble: t=(i-xref)*dx+x0; V=(byte-y0-yref)*dy. Plot auto-scales vertically; horizontal zoom/pan, pointer sample inspection, min/max/mean/RMS/Vpp and CSV export are provided. Statistics are calculated from the full captured display waveform, not the zoomed region. Demo mode is explicitly simulated and needs no instrument. Check real amplitudes and time coordinates against a known calibration signal before relying on them. The waveform read settings are changed by acquisition and not restored; other channel/timebase settings are left unchanged. Deep memory, live refresh and simultaneous dual-channel acquisition are deferred.
+Select CH1 or CH2 and click Acquire waveform. The selected channel must be enabled. NORMAL/BYTE mode retrieves up to 1200 display points, not deep acquisition memory. For stable data, stop the scope manually first; the app does not change run/stop state. Calibration is read from the ten-field waveform preamble: t=(i-xref)*dx+x0; V=(byte-y0-yref)*dy. Plot auto-scales vertically; horizontal zoom/pan, pointer sample inspection, min/max/mean/RMS/Vpp and CSV export are provided. Statistics are calculated from the full captured display waveform, not the zoomed region. Demo mode is explicitly simulated and needs no instrument. Check real amplitudes and time coordinates against a known calibration signal before relying on them. The waveform read settings are changed by acquisition and not restored; other channel/timebase settings are left unchanged. Deep memory, continuous numerical waveform acquisition and simultaneous dual-channel acquisition are deferred.
 
 ### USBTMC troubleshooting
 The driver tolerates packet-alignment trailers and assembles short bulk IN fragments belonging to the same USBTMC response. Length errors report declared/received/requested sizes and the 12-byte header. Export the communication log if identification still fails. These compatibility changes require hardware verification.
@@ -66,3 +66,19 @@ PNG and BMP24 capture now request the IEEE 488.2 marker, length digit and decima
 
 ### Rigol PNG firmware compatibility
 A real DS1202Z-E capture (firmware 00.06.04) contained four tEXt chunks with the preceding IHDR checksum reused instead of their own CRCs. IHDR, IDAT and IEND were valid, and the compressed pixel data decompressed to the expected size. The screenshot driver opts in to a narrow workaround: discard only invalid tEXt chunks whose stored CRC exactly equals the verified IHDR CRC. Keep valid metadata, reject unrelated CRC failures and require normal browser image decoding. The untouched instrument payload remains downloadable. No pixel values are changed and the USBTMC transport is unchanged.
+
+
+### Live instrument display (v0.3.1)
+
+The native display is now the primary panel. Connect USB and select Start live refresh. The default target interval is 1 s; options range from 250 ms to 5 s. This is a target start-to-start interval, not a guaranteed frame rate. Each frame uses the hardware-validated PNG screenshot path, including exact binary blocks and the narrow Rigol metadata CRC workaround. The previous valid image remains visible until a new image has decoded successfully. Capture failures stop automatic refresh. Pause cancels future refreshes, allowing any current transfer to finish; it does not stop scope acquisition.
+
+Run, Stop and Single send :RUN, :STOP and :SING respectively. While live refresh is paused, they also request one PNG to update the display. A single acquisition may still be waiting for its trigger. Controls, scripts and waveform acquisition use the existing exclusive UI transaction guard; they can be used between live frames. A minimum 100 ms idle window is retained even at the shortest target interval. Pause remains available during a transfer. Unplugging or disconnecting the instrument stops refresh. The communication log retains up to 1500 recent entries, and exports count older entries removed.
+
+The screenshot transport and CRC validator are unchanged. BMP capture and raw image exports remain available. No server, modules, dependencies or build step are needed. Continuous calibrated waveform refresh and dual-channel display are planned for later increments.
+
+Hardware acceptance:
+1. Connect the scope, start live refresh at 1 s and verify at least 10 consecutive correct PNGs.
+2. Change the physical timebase, check that the browser display updates, and try Run, Stop and Single between frames.
+3. Pause during a frame and check that no further captures start; the last image remains.
+4. Resume at 500 ms, try a SCPI query and a waveform capture between frames, then unplug the USB cable and verify automatic refresh stops.
+5. Export the log if any frame fails; the latest raw payload is available when the instrument returned one.

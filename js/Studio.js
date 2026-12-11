@@ -5,32 +5,80 @@
     const {WaveformView,parsePreamble,decodeWaveform,statistics,waveformCSV} = scope;
     const {USBTMC} = scope;
     const {SCPI} = scope;
-    const {RigolDS1000Z} = scope;
+    const {RigolDS1000Z,LiveRefresh} = scope;
 
     function initStudio(){
       const $=id=>document.getElementById(id);
       const transport=new USBTMC();
       let log=[],busy=false,imageURL=null,profile=null;
+      let droppedLogEntries=0,liveFrames=0;
+      const logElement=$("log");
+      const LOG_LIMIT=1500;
       const record=(direction,message)=>{
         const line={time:new Date().toISOString(),direction,message:String(message)};
         log.push(line);
-        $("log").textContent+=line.time.slice(11,23)+" "+direction+"  "+line.message+"\n";
-        $("log").scrollTop=$("log").scrollHeight;
+        // A live display can generate thousands of USB diagnostics.
+        if(log.length>LOG_LIMIT)
+        {
+            const removed=log.splice(0,250);
+            droppedLogEntries+=removed.length;
+            logElement.textContent=log.map(entry=>entry.time.slice(11,23)+" "+entry.direction+"  "+entry.message+"\n").join("");
+        }
+        else
+        {
+            logElement.textContent+=line.time.slice(11,23)+" "+direction+"  "+line.message+"\n";
+        }
+        logElement.scrollTop=logElement.scrollHeight;
       };
       const scpi=new SCPI(transport,record),rigol=new RigolDS1000Z(scpi);
+      const live=new LiveRefresh(
+      {
+          capture:()=>act(()=>updateScreen("PNG",true)),
+          canCapture:()=>transport.connected&&!busy,
+          onChange:(running,reason)=>
+          {
+              $("liveToggle").textContent=running?"Pause live refresh":"Start live refresh";
+              $("liveToggle").setAttribute("aria-pressed",String(running));
+              $("liveStatus").textContent=running?"Live refresh on — waiting for frame":(reason||"Paused")+" — "+liveFrames+" live frames";
+              record("INFO",running?"Live refresh started":"Live refresh "+(reason||"paused"));
+              refresh();
+          }
+      });
       function refresh(){
         $("connect").disabled=busy||transport.connected;
         $("disconnect").disabled=busy||!transport.connected;
         for(const el of document.querySelectorAll("[data-connected]"))el.disabled=busy||!transport.connected;
         $("load").disabled=busy;
         $("waveDemo").disabled=busy;
+        // Pause must remain available while a screenshot is being received.
+        $("liveToggle").disabled=!live.running&&(busy||!transport.connected);
         $("status").textContent=busy?"Working…":transport.connected?"Connected":"Disconnected";
         $("status").dataset.connected=String(transport.connected);
       }
       async function act(fn){
-        if(busy)return;busy=true;refresh();
-        try{await fn();}catch(e){record("ERR",e.message||e);if(!transport.connected)$("identity").textContent="No instrument"; }
-        finally{busy=false;refresh();}
+        if(busy)return false;
+        busy=true;
+        refresh();
+        try
+        {
+            await fn();
+            return true;
+        }
+        catch(error)
+        {
+            record("ERR",error.message||error);
+            if(!transport.connected)
+            {
+                $("identity").textContent="No instrument";
+                live.stop("Disconnected");
+            }
+            return false;
+        }
+        finally
+        {
+            busy=false;
+            refresh();
+        }
       }
       function download(name,blob){const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
       $("connect").onclick=()=>act(async()=>{
@@ -39,7 +87,7 @@
         $("identity").textContent=info.product||"RIGOL";
         // Identification is explicit: a failed read must not silently imply success.
       });
-      $("disconnect").onclick=()=>act(async()=>{await transport.disconnect();$("identity").textContent="No instrument";record("USB","Disconnected");});
+      $("disconnect").onclick=()=>act(async()=>{live.stop("Disconnected");await transport.disconnect();$("identity").textContent="No instrument";record("USB","Disconnected");});
       $("execute").onclick=()=>act(async()=>{const result=await scpi.execute($("command").value);if(result instanceof Uint8Array)download("response.bin",new Blob([result]));if($("command").value.trim().toUpperCase()==="*IDN?"&&typeof result==="string")$("identity").textContent=result;});
       $("command").onkeydown=e=>{if(e.key==="Enter"&&!$("execute").disabled){e.preventDefault();$("execute").click();}};
       for(const button of document.querySelectorAll("[data-command]"))button.onclick=()=>{$("command").value=button.dataset.command;$("execute").click();};
@@ -66,52 +114,89 @@
           record("INFO","Loaded "+file.name+"; review before execution");
         }finally{$("file").value="";}
       });
+      async function updateScreen(format,isLive=false)
+      {
+          const started=performance.now();
+          $("saveRaw").hidden=true;
+          $("screenStatus").textContent="Capturing "+format+"…";
+          let candidate;
+          try
+          {
+              const blob=await rigol.screenshot(format);
+              candidate=URL.createObjectURL(blob);
+              const image=new Image();
+              image.src=candidate;
+              await image.decode();
+
+              // Commit only a fully decoded frame. Keep the previous frame on failure.
+              const previous=imageURL;
+              imageURL=candidate;
+              $("screen").src=imageURL;
+              $("screen").hidden=false;
+              $("screenPlaceholder").hidden=true;
+              $("savePNG").href=imageURL;
+              $("savePNG").download=format==="PNG"?"rigol-screen.png":"rigol-screen.bmp";
+              $("savePNG").textContent=format==="PNG"?"Download PNG":"Download BMP";
+              $("savePNG").hidden=false;
+              if(previous)URL.revokeObjectURL(previous);
+
+              const elapsed=Math.round(performance.now()-started);
+              $("screenStatus").textContent=format+" — "+image.naturalWidth+" × "+
+                  image.naturalHeight+" | "+elapsed+" ms | "+new Date().toLocaleTimeString();
+              if(isLive)
+              {
+                  liveFrames++;
+                  if(live.running)$("liveStatus").textContent="Live refresh on — "+liveFrames+" frames | last capture "+elapsed+" ms";
+                  else $("liveStatus").textContent="Paused — "+liveFrames+" live frames";
+              }
+          }
+          catch(error)
+          {
+              if(candidate&&candidate!==imageURL)URL.revokeObjectURL(candidate);
+              $("screenStatus").textContent=error.message+(imageURL?" — last valid frame retained":"");
+              throw error;
+          }
+          finally
+          {
+              if(rigol.lastScreenshotBytes)
+              {
+                  const raw=rigol.lastScreenshotBytes;
+                  $("saveRaw").hidden=false;
+                  $("saveRaw").onclick=()=>download("rigol-raw-"+format.toLowerCase()+".bin",new Blob([raw]));
+              }
+          }
+      }
+
       function captureScreen(format)
+      {
+          return act(()=>updateScreen(format));
+      }
+
+      function acquisitionCommand(command)
       {
           return act(async()=>
           {
-              $("screen").hidden=true;
-              $("savePNG").hidden=true;
-              $("saveRaw").hidden=true;
-              $("screenStatus").textContent="Capturing "+format+"…";
-              if(imageURL)URL.revokeObjectURL(imageURL);
-              imageURL=null;
-              let candidate;
-              try
-              {
-                  const blob=await rigol.screenshot(format);
-                  candidate=URL.createObjectURL(blob);
-                  const image=new Image();
-                  image.src=candidate;
-                  await image.decode();
-                  imageURL=candidate;
-                  $("screen").src=imageURL;
-                  $("screen").hidden=false;
-                  $("savePNG").href=imageURL;
-                  $("savePNG").download=format==="PNG"?"rigol-screen.png":"rigol-screen.bmp";
-                  $("savePNG").textContent=format==="PNG"?"Download PNG":"Download BMP";
-                  $("savePNG").hidden=false;
-                  $("screenStatus").textContent=format+" — "+image.naturalWidth+" × "+image.naturalHeight;
-              }
-              catch(error)
-              {
-                  if(candidate)URL.revokeObjectURL(candidate);
-                  $("screenStatus").textContent=error.message;
-                  throw error;
-              }
-              finally
-              {
-                  if(rigol.lastScreenshotBytes)
-                  {
-                      const raw=rigol.lastScreenshotBytes;
-                      $("saveRaw").hidden=false;
-                      $("saveRaw").onclick=()=>download("rigol-raw-"+format.toLowerCase()+".bin",new Blob([raw]));
-                  }
-              }
+              await scpi.execute(command);
+              // A single acquisition may still be waiting for its trigger.
+              if(!live.running)await updateScreen("PNG");
           });
       }
+
       $("capture").onclick=()=>captureScreen("PNG");
       $("captureBMP").onclick=()=>captureScreen("BMP24");
+      $("scopeRun").onclick=()=>acquisitionCommand(":RUN");
+      $("scopeStop").onclick=()=>acquisitionCommand(":STOP");
+      $("scopeSingle").onclick=()=>acquisitionCommand(":SING");
+      $("liveToggle").onclick=()=>
+      {
+          if(live.running)live.stop();
+          else if(transport.connected&&!busy)
+          {
+              liveFrames=0;
+              live.start();
+          }
+      };
+      $("liveInterval").onchange=()=>live.setInterval(Number($("liveInterval").value));
 
       const view=new WaveformView($("waveCanvas"),$("waveCursor"));
       let currentWave=null, simulated=false;
@@ -132,9 +217,9 @@
       for(const id of ["waveZoom","wavePan"])$(id).oninput=()=>view.setView(Number($("waveZoom").value),Number($("wavePan").value));
       $("waveCSV").onclick=()=>{if(currentWave)download((simulated?"demo-":"")+"CH"+currentWave.channel+"-waveform.csv",new Blob([waveformCSV(currentWave)],{type:"text/csv"}));};
 
-      $("clear").onclick=()=>{log=[];$("log").textContent="";};
-      $("export").onclick=()=>download("oscilloscope-log.json",new Blob([JSON.stringify({profile,identity:$("identity").textContent,entries:log},null,2)],{type:"application/json"}));
-      navigator.usb?.addEventListener("disconnect",event=>{if(event.device===transport.device){transport.device=null;record("USB","Instrument unplugged");$("identity").textContent="No instrument";refresh();}});
+      $("clear").onclick=()=>{log=[];droppedLogEntries=0;logElement.textContent="";};
+      $("export").onclick=()=>download("oscilloscope-log.json",new Blob([JSON.stringify({profile,identity:$("identity").textContent,droppedLogEntries,entries:log},null,2)],{type:"application/json"}));
+      navigator.usb?.addEventListener("disconnect",event=>{if(event.device===transport.device){transport.device=null;live.stop("Instrument unplugged");record("USB","Instrument unplugged");$("identity").textContent="No instrument";refresh();}});
       if(!navigator.usb||!globalThis.isSecureContext)record("INFO","WebUSB unavailable. Open in Chrome or Edge; if local-file WebUSB is unavailable, use localhost or HTTPS.");
       refresh();
     }
