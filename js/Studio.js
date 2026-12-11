@@ -1,3 +1,4 @@
+import {WaveformView,parsePreamble,decodeWaveform,statistics,waveformCSV} from "./Waveform.js";
 import {USBTMC} from "./USBTMC.js";
 import {SCPI} from "./SCPI.js";
 import {RigolDS1000Z} from "./Rigol_DS1000Z.js";
@@ -18,6 +19,7 @@ function initStudio(){
     $("disconnect").disabled=busy||!transport.connected;
     for(const el of document.querySelectorAll("[data-connected]"))el.disabled=busy||!transport.connected;
     $("load").disabled=busy;
+    $("waveDemo").disabled=busy;
     $("status").textContent=busy?"Working…":transport.connected?"Connected":"Disconnected";
     $("status").dataset.connected=String(transport.connected);
   }
@@ -55,7 +57,7 @@ function initStudio(){
         profile={name:String(p.name||file.name),description:String(p.description||"")};
         $("profile").textContent=profile.name+" — "+profile.description;
         $("script").value=lines.join("\n");
-        if(p.capture?.screenshot||p.capture?.waveform)record("INFO","Capture flags not executed automatically; use Capture PNG manually. Waveforms are not implemented.");
+        if(p.capture?.screenshot||p.capture?.waveform)record("INFO","Capture flags not executed automatically; use Capture PNG manually. Use Acquire waveform manually.");
       }else{$("script").value=data;profile=null;$("profile").textContent=file.name;}
       record("INFO","Loaded "+file.name+"; review before execution");
     }finally{$("file").value="";}
@@ -67,6 +69,26 @@ function initStudio(){
     $("screen").src=imageURL;$("screen").hidden=false;
     $("savePNG").hidden=false;$("savePNG").href=imageURL;
   });
+
+  const view=new WaveformView($("waveCanvas"),$("waveCursor"));
+  let currentWave=null, simulated=false;
+  function showWave(w,demo=false){
+    currentWave=w;simulated=demo;
+    $("waveZoom").value=1;$("wavePan").value=.5;
+    $("waveMeta").textContent=(demo?"SIMULATED — ":"Instrument capture — ")+"CH"+w.channel+" | "+w.time.length+" samples | "+(w.preamble.dx*1e6).toPrecision(5)+" µs/sample | "+w.capturedAt;
+    const s=statistics(w);
+    $("waveStats").textContent=Object.entries(s).map(([k,v])=>k.toUpperCase()+" "+v.toPrecision(5)+" V").join("  |  ");
+    $("waveCSV").disabled=false;view.setWave(w);
+  }
+  $("waveCapture").onclick=()=>act(async()=>{showWave(await rigol.waveform(Number($("waveChannel").value)));record("INFO","Waveform captured");});
+  $("waveDemo").onclick=()=>act(async()=>{
+    const p=parsePreamble("0,0,1200,1,0.00001,-0.006,0,0.02,0,128");
+    const raw=Uint8Array.from({length:1200},(_,i)=>Math.round(128+75*Math.sin(2*Math.PI*750*i*p.dx)));
+    showWave(decodeWaveform(raw,p,Number($("waveChannel").value)),true);
+  });
+  for(const id of ["waveZoom","wavePan"])$(id).oninput=()=>view.setView(Number($("waveZoom").value),Number($("wavePan").value));
+  $("waveCSV").onclick=()=>{if(currentWave)download((simulated?"demo-":"")+"CH"+currentWave.channel+"-waveform.csv",new Blob([waveformCSV(currentWave)],{type:"text/csv"}));};
+
   $("clear").onclick=()=>{log=[];$("log").textContent="";};
   $("export").onclick=()=>download("oscilloscope-log.json",new Blob([JSON.stringify({profile,identity:$("identity").textContent,entries:log},null,2)],{type:"application/json"}));
   navigator.usb?.addEventListener("disconnect",event=>{if(event.device===transport.device){transport.device=null;record("USB","Instrument unplugged");$("identity").textContent="No instrument";refresh();}});
