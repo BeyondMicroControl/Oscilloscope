@@ -1,7 +1,7 @@
 # Oscilloscope
 SCPI web interface for vibe analysis
 
-## Oscilloscope Studio v0.3.1
+## Oscilloscope Studio v0.4.0
 
 A standalone, dependency-free, entirely client-side HTML/JavaScript application for direct USBTMC communication with laboratory instruments. Manufacturer-independent architecture; the first supported and hardware-tested model is the RIGOL DS1202Z-E (USB VID 1AB1, PID 0517). Other USBTMC/SCPI devices can use the manual console, subject to transport compatibility.
 
@@ -118,3 +118,7 @@ Studio uses a common instrument API rather than a manufacturer-specific driver d
 To add a driver, define a named plain constructor in a classic script, provide a registration function, include that file explicitly in index.html, and register it in Studio alongside the existing driver. No dynamic module loading or server is involved.
 
 The common driver contract is documented in [docs/INSTRUMENT_DRIVER.md](docs/INSTRUMENT_DRIVER.md). The default command script is now only *IDN?; the Rigol-specific example remains available as res/read-only.json and should only be used with compatible instruments. Screenshot downloads use manufacturer-neutral file names. The existing transport and exact PNG/BMP24 acquisition algorithms remain unchanged.
+
+### Generic instrument configuration (v0.4.0)
+
+The optional driver configuration API supports partial channel, main timebase and edge-trigger settings, normalized readback with explicit mismatches, acquisition status/settings and bounded instrument error queue reporting. Supported groups and values are advertised through getCapabilities(). The Rigol DS1202Z-E is the initial implementation. The API does not change physical probe switches or guarantee fresh acquisitions, and callers must serialize operations and explicitly check both readback and instrument errors. No new UI or diagnostic execution workflow is introduced yet. See [the configuration contract and hardware acceptance procedure](docs/INSTRUMENT_DRIVER.md#optional-generic-configuration-api-v040). Screenshot transfer, live refresh, existing SCPI profiles and standalone file loading are unchanged.
