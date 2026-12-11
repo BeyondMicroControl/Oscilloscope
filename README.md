@@ -54,11 +54,14 @@ Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers
 
 ### Architecture
 
-- js/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
-- js/SCPI.js: text commands, binary blocks, sequential scripts and logging.
-- js/Rigol_DS1000Z.js: model-specific identification and PNG screenshot and NORMAL/BYTE waveform acquisition.
-- js/Studio.js: user interface, file import and export.
-- res/: example measurement profiles. Import never executes automatically.
+- res/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
+- res/SCPI.js: text commands, binary blocks, sequential scripts and logging.
+- res/Rigol_DS1000Z.js: model-specific identification and PNG screenshot and NORMAL/BYTE waveform acquisition.
+- res/Waveform.js: waveform calibration, statistics, Canvas rendering and CSV export.
+- res/LiveRefresh.js: client-side screenshot refresh scheduling.
+- res/Studio.js: user interface, file import and export.
+- res/studio.css: application styling.
+- res/read-only.json: example measurement profile. Import never executes automatically.
 
 JSON profiles accept a name, description, commands array, and optional measurements array. Each entry is one SCPI message; each query is read before continuing. Binary screenshots use a dedicated button. Manual waveform snapshots are supported; live native screenshots are supported, but no continuous numerical waveform acquisition or automatic capture flags yet. Commands can alter instrument state; inspect before running. The app does not set physical probe switches or establish electrical safety. Scope grounds are earth-referenced.
 
