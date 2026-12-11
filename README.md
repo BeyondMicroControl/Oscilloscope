@@ -30,7 +30,7 @@ On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ul
 
 ### Coding style
 
-Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). Browser application scripts share the single `OSCILLOSCOPE` namespace and are loaded in dependency order. Node is used only for optional development tests.
+Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers use top-level named constructor functions with public members on `this` and `o`-prefixed primary instances. Existing scripts using the `OSCILLOSCOPE` namespace remain compatible during incremental migration. All scripts are loaded statically in dependency order. Node is used only for optional development tests.
 
 ### Architecture
 
