@@ -36,3 +36,22 @@ test("mock USB transaction assembles multiple response messages",async()=>{
   }};
   assert.equal(new TextDecoder().decode(await t.queryBinary("*IDN?")),"ABC\n");
 });
+
+test("packet-aligned extra trailer is discarded",()=>{
+  const b=new Uint8Array(64);b.set(makeHeader(2,7,5,1));b.set([65,66,67,68,10],12);
+  assert.deepEqual([...parseResponse(new DataView(b.buffer),7,100,64).payload],[65,66,67,68,10]);
+});
+test("length error exposes declared and received sizes",()=>{
+  const b=makeHeader(2,7,10,1);
+  assert.throws(()=>parseResponse(new DataView(b.buffer),7,100,64),/declared=10, received=0/);
+});
+test("short USB packets are assembled without a new request header",async()=>{
+  const t=new USBTMC({chunkSize:128});t.packetSize=64;t.inEndpoint=2;t.outEndpoint=3;
+  let tag=0,reads=0,requests=0;
+  t.device={opened:true,transferOut:async(_,packet)=>{tag=packet[1];if(packet[0]===2)requests++;return {status:"ok",bytesWritten:packet.length};},transferIn:async()=>{
+    if(reads++===0){const b=new Uint8Array(64);b.set(makeHeader(2,tag,60,1));b.fill(65,12);return {status:"ok",data:new DataView(b.buffer)};}
+    const b=new Uint8Array(8).fill(66);return {status:"ok",data:new DataView(b.buffer)};
+  }};
+  const result=await t.queryBinary("*IDN?");
+  assert.equal(result.length,60);assert.equal(result[51],65);assert.equal(result[52],66);assert.equal(requests,1);
+});
