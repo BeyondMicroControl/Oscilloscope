@@ -1,89 +1,98 @@
-(function (scope)
+"use strict";
+
+function LiveRefresh({capture,canCapture,interval = 1000,onChange = () =>
 {
-    "use strict";
-
-    class LiveRefresh
+},schedule = (fn,ms) => setTimeout(fn,ms),cancel = id => clearTimeout(id),now = () => performance.now()})
+{
+    this.capture = capture;
+    this.canCapture = canCapture;
+    this.onChange = onChange;
+    this.schedule = schedule;
+    this.cancel = cancel;
+    this.now = now;
+    this.interval = interval;
+    this.running = false;
+    this.inFlight = false;
+    this.timer = null;
+    this.start = function()
     {
-        constructor({capture,canCapture,interval=1000,onChange=()=>{},schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),now=()=>performance.now()})
+        if (this.running)
         {
-            this.capture=capture;
-            this.canCapture=canCapture;
-            this.onChange=onChange;
-            this.schedule=schedule;
-            this.cancel=cancel;
-            this.now=now;
-            this.interval=interval;
-            this.running=false;
-            this.inFlight=false;
-            this.timer=null;
+            return;
         }
-    
-        start()
+        this.running = true;
+        this.onChange(true);
+        if (!this.inFlight)
         {
-            if(this.running)return;
-            this.running=true;
-            this.onChange(true);
-            if(!this.inFlight)this.queue(0);
+            this.queue(0);
         }
-    
-        stop(reason="Paused")
+    };
+    this.stop = function(reason = "Paused")
+    {
+        if (this.timer !== null)
         {
-            if(this.timer!==null)
-            {
-                this.cancel(this.timer);
-                this.timer=null;
-            }
-            if(!this.running)return;
-            this.running=false;
-            this.onChange(false,reason);
+            this.cancel(this.timer);
+            this.timer = null;
         }
-    
-        setInterval(milliseconds)
+        if (!this.running)
         {
-            if(!Number.isFinite(milliseconds)||milliseconds<250||milliseconds>10000)
-            {
-                throw new RangeError("Invalid live refresh interval");
-            }
-            this.interval=milliseconds;
+            return;
         }
-    
-        queue(delay)
+        this.running = false;
+        this.onChange(false,reason);
+    };
+    this.setInterval = function(milliseconds)
+    {
+        if (!Number.isFinite(milliseconds) || milliseconds<250 || milliseconds>10000)
         {
-            if(!this.running||this.timer!==null)return;
-            this.timer=this.schedule(()=>
-            {
-                this.timer=null;
-                return this.tick();
-            },delay);
+            throw new RangeError("Invalid live refresh interval");
         }
-    
-        async tick()
+        this.interval = milliseconds;
+    };
+    this.queue = function(delay)
+    {
+        if (!this.running || this.timer !== null)
         {
-            if(!this.running||this.inFlight)return;
-            if(!this.canCapture())
+            return;
+        }
+        this.timer = this.schedule(() =>
+        {
+            this.timer = null;
+            return this.tick();
+        },delay);
+    };
+    this.tick = async function()
+    {
+        if (!this.running || this.inFlight)
+        {
+            return;
+        }
+        if (!this.canCapture())
+        {
+            this.queue(100);
+            return;
+        }
+        this.inFlight = true;
+        const started = this.now();
+        try
+        {
+            if (await this.capture() === false)
             {
-                this.queue(100);
-                return;
-            }
-    
-            this.inFlight=true;
-            const started=this.now();
-            try
-            {
-                if(await this.capture()===false)this.stop("Capture failed");
-            }
-            catch(error)
-            {
-                this.stop("Capture failed: "+error.message);
-            }
-            finally
-            {
-                this.inFlight=false;
-                // Keep a short idle window for user commands, even at maximum speed.
-                if(this.running)this.queue(Math.max(100,this.interval-(this.now()-started)));
+                this.stop("Capture failed");
             }
         }
-    }
-
-    scope.LiveRefresh=LiveRefresh;
-})(globalThis.OSCILLOSCOPE);
+        catch (error)
+        {
+            this.stop("Capture failed: "+error.message);
+        }
+        finally
+        {
+            this.inFlight = false;
+            // Keep a short idle window for user commands, even at maximum speed.
+            if (this.running)
+            {
+                this.queue(Math.max(100,this.interval-(this.now()-started)));
+            }
+        }
+    };
+}

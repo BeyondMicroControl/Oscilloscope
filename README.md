@@ -30,7 +30,7 @@ On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ul
 
 ### Coding style
 
-Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers use top-level named constructor functions with public members on `this` and `o`-prefixed primary instances. Existing scripts using the `OSCILLOSCOPE` namespace remain compatible during incremental migration. All scripts are loaded statically in dependency order. Node is used only for optional development tests.
+Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers use top-level named constructor functions with public members on `this` and `o`-prefixed primary instances. The built-in scripts use plain named constructors and directly loaded shared helpers; all internal callers and Node-only tests use those APIs rather than the former `OSCILLOSCOPE` namespace. All scripts are loaded statically in dependency order. Node is used only for optional development tests.
 
 ### Architecture
 
@@ -82,3 +82,6 @@ Hardware acceptance:
 3. Pause during a frame and check that no further captures start; the last image remains.
 4. Resume at 500 ms, try a SCPI query and a waveform capture between frames, then unplug the USB cable and verify automatic refresh stops.
 5. Export the log if any frame fails; the latest raw payload is available when the instrument returned one.
+
+### Constructor refactoring
+The browser components use plain constructors with own instance methods and state, local UI helpers and cached DOM references. The previous internal namespace is no longer needed; constructor and method names, arguments, SCPI commands, packet framing, PNG integrity checks and scheduling behaviour are retained. The Node-only test loader evaluates the classic scripts in their declared order.

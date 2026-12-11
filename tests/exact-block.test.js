@@ -1,8 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/USBTMC.js");
-require("../js/SCPI.js");
-const {USBTMC,makeHeader,SCPI}=globalThis.OSCILLOSCOPE;
+const {USBTMC,makeHeader,SCPI}=require("./load-browser-scripts.js");
 
 function makeDevice(answers)
 {

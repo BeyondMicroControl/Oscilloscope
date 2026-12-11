@@ -1,9 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/USBTMC.js");
-require("../js/Waveform.js");
-require("../js/Rigol_DS1000Z.js");
-const {validatePNG} = globalThis.OSCILLOSCOPE;
+const {validatePNG} = require("./load-browser-scripts.js");
 const png=Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=","base64"));
 test("reject incomplete PNG",function()
 {

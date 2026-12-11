@@ -1,9 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/USBTMC.js");
-require("../js/Waveform.js");
-require("../js/Rigol_DS1000Z.js");
-const {validatePNG,validateBMP24,USBTMC,makeHeader}=globalThis.OSCILLOSCOPE;
+const {validatePNG,validateBMP24,USBTMC,makeHeader}=require("./load-browser-scripts.js");
 
 const fixture=Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02000000004944415435af061e0000000049454e44ae426082","hex");
 

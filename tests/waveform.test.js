@@ -1,10 +1,7 @@
-require("../js/USBTMC.js");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-require("../js/Waveform.js");
-const {parsePreamble,decodeWaveform,statistics,waveformCSV} = globalThis.OSCILLOSCOPE;
-require("../js/Rigol_DS1000Z.js");
-const {RigolDS1000Z} = globalThis.OSCILLOSCOPE;
+const {parsePreamble,decodeWaveform,statistics,waveformCSV} = require("./load-browser-scripts.js");
+const {RigolDS1000Z} = require("./load-browser-scripts.js");
 test("Rigol BYTE conversion includes both offsets",()=>{
  const p=parsePreamble("0,0,3,1,0.001,-0.002,1,0.5,2,128");
  const w=decodeWaveform(Uint8Array.of(128,130,134),p,1);
