@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oscilloscope Studio</title><link rel="stylesheet" href="css/studio.css"></head>
+<body>
+<header><div><h1>Oscilloscope Studio <small>0.1</small></h1><p>BeyondMicroControl / WebUSB instrument console</p></div><div id="status" role="status">Disconnected</div></header>
+<main>
+<section class="connection"><div><strong id="identity">No instrument</strong><p>RIGOL DS1000Z series · USBTMC · direct browser connection</p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
+<div class="columns">
+<section><h2>SCPI console</h2><label for="command">Single command or semicolon-separated message</label><div class="inputrow"><input id="command" value="*IDN?" spellcheck="false"><button id="execute" data-connected>Execute</button></div>
+<p class="hint">Queries automatically read the response. Other commands only write.</p>
+<div class="quick"><button class="secondary" data-connected data-command="*IDN?">Identify</button><button class="secondary" data-connected data-command=":SYST:ERR?">Error status</button><button class="secondary" data-connected data-command=":TRIG:STAT?">Trigger status</button><button class="secondary" data-connected data-command=":TIM:SCAL?">Timebase</button><button class="secondary" data-connected data-command=":CHAN1:SCAL?">CH1 scale</button><button class="secondary" data-connected data-command=":MEAS:ITEM? FREQ,CHAN1">CH1 frequency</button><button class="secondary" data-connected data-command=":RUN">Run</button><button class="secondary" data-connected data-command=":STOP">Stop</button></div>
+<hr><h2>Measurement script</h2><p id="profile" class="hint">One SCPI message per line. Review imported commands before execution.</p><label for="script">Script</label><textarea id="script" rows="8" spellcheck="false">*IDN?
+:CHAN1:DISP?
+:CHAN2:DISP?
+:TIM:SCAL?
+:SYST:ERR?</textarea><div class="buttons"><button id="runScript" data-connected>Run script</button><button id="load" class="secondary">Import JSON / SCPI</button><input id="file" type="file" accept=".json,.txt,.scpi" hidden></div></section>
+<section><div class="sectionhead"><h2>Communication log</h2><div class="buttons"><button id="clear" class="secondary">Clear</button><button id="export" class="secondary">Export JSON</button></div></div><pre id="log" tabindex="0" aria-label="Communication log"></pre><p class="hint">USB transfer failure closes the connection; reconnect before retrying. Instrument command errors may require a separate error query.</p></section>
+</div>
+<section><div class="sectionhead"><h2>Instrument display</h2><div class="buttons"><button id="capture" data-connected>Capture PNG</button><a id="savePNG" class="linkbutton" download="rigol-screen.png" hidden>Download PNG</a></div></div><img id="screen" alt="Captured oscilloscope screen" hidden><p class="hint">Snapshot only, not a live waveform. Probe position, physical attenuation and safe ground reference remain manual.</p></section>
+</main><footer>Local instrument access only · No telemetry or external dependencies</footer>
+<script type="module" src="js/Studio.js"></script>
+</body></html>

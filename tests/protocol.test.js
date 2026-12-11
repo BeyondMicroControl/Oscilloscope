@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {makeHeader,makeCommand,parseResponse,USBTMC} from "../js/USBTMC.js";
+import {parseBlock,isQuery,SCPI} from "../js/SCPI.js";
+test("IDN packet, EOM and alignment",()=>{
+  assert.deepEqual([...makeCommand(new TextEncoder().encode("*IDN?\n"),1)],[1,1,254,0,6,0,0,0,1,0,0,0,42,73,68,78,63,10,0,0]);
+});
+test("request size is little endian",()=>assert.deepEqual([...makeHeader(2,255,65536)],[2,255,0,0,0,0,1,0,0,0,0,0]));
+test("response framing and invalid tags",()=>{
+  const b=new Uint8Array(16);b.set(makeHeader(2,7,3,1));b.set([1,2,3],12);
+  const result=parseResponse(new DataView(b.buffer),7,8);
+  assert.deepEqual([...result.payload],[1,2,3]);assert.equal(result.eom,true);
+  assert.throws(()=>parseResponse(new DataView(b.buffer),8,8));
+  assert.throws(()=>parseResponse(new DataView(b.buffer),7,2));
+});
+test("binary block preserves binary bytes, rejects truncation",()=>{
+  assert.deepEqual([...parseBlock(Uint8Array.of(35,49,51,0,255,10,10))],[0,255,10]);
+  assert.throws(()=>parseBlock(Uint8Array.of(35,49,53,0)));
+});
+test("query detection ignores quoted question marks",()=>{
+  assert.equal(isQuery(':DISP:TEXT "?"'),false);
+  assert.equal(isQuery(':TIM:SCAL?'),true);
+});
+test("script sequences writes and queries",async()=>{
+  const calls=[];
+  const scpi=new SCPI({write:async c=>calls.push(c),queryBinary:async c=>{calls.push(c);return new TextEncoder().encode("1\n");}});
+  const r=await scpi.script([":RUN","// comment",":CHAN1:DISP?"]);
+  assert.deepEqual(calls,[":RUN",":CHAN1:DISP?"]);assert.equal(r[1].response,"1");
+});
+test("mock USB transaction assembles multiple response messages",async()=>{
+  const t=new USBTMC({chunkSize:4});t.inEndpoint=1;t.outEndpoint=2;
+  let tag=0,reads=0;
+  t.device={opened:true,transferOut:async(_,packet)=>{tag=packet[1];return {status:"ok",bytesWritten:packet.length};},transferIn:async()=>{
+    const b=new Uint8Array(16);b.set(makeHeader(2,tag,2,reads===1?1:0));b.set(reads++===0?[65,66]:[67,10],12);
+    return {status:"ok",data:new DataView(b.buffer)};
+  }};
+  assert.equal(new TextDecoder().decode(await t.queryBinary("*IDN?")),"ABC\n");
+});
