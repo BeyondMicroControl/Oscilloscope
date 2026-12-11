@@ -25,7 +25,7 @@ On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ul
 2. Execute `:CHAN1:DISP ON;:CHAN2:DISP OFF;:TIM:SCAL 0.001`.
 3. Query `:CHAN1:DISP?`, `:CHAN2:DISP?`, and `:TIM:SCAL?` individually (expect 1, 0, and 0.001), then `:SYST:ERR?`.
 4. Capture PNG and verify the image matches the scope display.
-5. Import profiles/read-only.json, review the script, execute, and export the log.
+5. Import res/read-only.json, review the script, execute, and export the log.
 6. Disconnect and reconnect.
 
 ### Coding style
