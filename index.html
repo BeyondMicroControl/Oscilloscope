@@ -4,7 +4,7 @@
 <body>
 <header><div><h1>Oscilloscope Studio <small>0.3.1</small></h1><p>BeyondMicroControl / WebUSB instrument console</p></div><div id="status" role="status">Disconnected</div></header>
 <main>
-<section class="connection"><div><strong id="identity">No instrument</strong><p>RIGOL DS1000Z series · USBTMC · direct browser connection</p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
+<section class="connection"><div><strong id="identity">No instrument</strong><p><span id="driverStatus">USBTMC · direct browser connection</span></p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
 <section class="instrument-panel">
     <div class="sectionhead">
         <h2>Instrument display</h2>
@@ -28,16 +28,16 @@
         <div class="instrument-controls">
             <h3>Acquisition</h3>
             <div class="acquisition-buttons">
-                <button id="scopeRun" class="secondary" data-connected>Run</button>
-                <button id="scopeStop" class="secondary" data-connected>Stop</button>
-                <button id="scopeSingle" class="secondary" data-connected>Single</button>
+                <button id="scopeRun" class="secondary" data-connected data-acquisition="run">Run</button>
+                <button id="scopeStop" class="secondary" data-connected data-acquisition="stop">Stop</button>
+                <button id="scopeSingle" class="secondary" data-connected data-acquisition="single">Single</button>
             </div>
             <p class="hint">These controls operate the physical scope. Pausing live refresh does not stop acquisition.</p>
             <h3>Capture &amp; export</h3>
             <div class="buttons">
-                <button id="capture" data-connected>Capture PNG</button>
-                <button id="captureBMP" class="secondary" data-connected>Capture BMP</button>
-                <a id="savePNG" class="linkbutton" download="rigol-screen.png" hidden>Download PNG</a>
+                <button id="capture" data-connected data-format="PNG">Capture PNG</button>
+                <button id="captureBMP" class="secondary" data-connected data-format="BMP">Capture BMP</button>
+                <a id="savePNG" class="linkbutton" download="oscilloscope-screen.png" hidden>Download PNG</a>
                 <button id="saveRaw" class="secondary" hidden>Download raw capture</button>
             </div>
             <p id="liveStatus" class="hint" role="status">Live refresh off</p>
@@ -49,20 +49,17 @@
 <div class="columns">
 <section><h2>SCPI console</h2><label for="command">Single command or semicolon-separated message</label><div class="inputrow"><input id="command" value="*IDN?" spellcheck="false"><button id="execute" data-connected>Execute</button></div>
 <p class="hint">Queries automatically read the response. Other commands only write.</p>
-<div class="quick"><button class="secondary" data-connected data-command="*IDN?">Identify</button><button class="secondary" data-connected data-command=":SYST:ERR?">Error status</button><button class="secondary" data-connected data-command=":TRIG:STAT?">Trigger status</button><button class="secondary" data-connected data-command=":TIM:SCAL?">Timebase</button><button class="secondary" data-connected data-command=":CHAN1:SCAL?">CH1 scale</button><button class="secondary" data-connected data-command=":MEAS:ITEM? FREQ,CHAN1">CH1 frequency</button><button class="secondary" data-connected data-command=":RUN">Run</button><button class="secondary" data-connected data-command=":STOP">Stop</button></div>
-<hr><h2>Measurement script</h2><p id="profile" class="hint">One SCPI message per line. Review imported commands before execution.</p><label for="script">Script</label><textarea id="script" rows="8" spellcheck="false">*IDN?
-:CHAN1:DISP?
-:CHAN2:DISP?
-:TIM:SCAL?
-:SYST:ERR?</textarea><div class="buttons"><button id="runScript" data-connected>Run script</button><button id="load" class="secondary">Import JSON / SCPI</button><input id="file" type="file" accept=".json,.txt,.scpi" hidden></div></section>
+<div class="quick"><button class="secondary" data-connected data-command="*IDN?">Identify</button><button class="secondary" data-connected data-quick="error" hidden>Error status</button><button class="secondary" data-connected data-quick="trigger" hidden>Trigger status</button><button class="secondary" data-connected data-quick="timebase" hidden>Timebase</button><button class="secondary" data-connected data-quick="ch1Scale" hidden>CH1 scale</button><button class="secondary" data-connected data-quick="ch1Frequency" hidden>CH1 frequency</button><button class="secondary" data-connected data-quick="run" hidden>Run</button><button class="secondary" data-connected data-quick="stop" hidden>Stop</button></div>
+<hr><h2>Measurement script</h2><p id="profile" class="hint">One SCPI message per line. Review imported commands before execution.</p><label for="script">Script</label><textarea id="script" rows="8" spellcheck="false">*IDN?</textarea><div class="buttons"><button id="runScript" data-connected>Run script</button><button id="load" class="secondary">Import JSON / SCPI</button><input id="file" type="file" accept=".json,.txt,.scpi" hidden></div></section>
 <section><div class="sectionhead"><h2>Communication log</h2><div class="buttons"><button id="clear" class="secondary">Clear</button><button id="export" class="secondary">Export JSON</button></div></div><pre id="log" tabindex="0" aria-label="Communication log"></pre><p class="hint">USB transfer failure closes the connection; reconnect before retrying. Instrument command errors may require a separate error query.</p></section>
 </div>
-<section><div class="sectionhead"><h2>Waveform acquisition</h2><div class="buttons"><label for="waveChannel">Source</label><select id="waveChannel"><option value="1">CH1</option><option value="2">CH2</option></select><button id="waveCapture" data-connected>Acquire waveform</button><button id="waveDemo" class="secondary">Demo</button><button id="waveCSV" class="secondary" disabled>Export CSV</button></div></div><p class="hint">NORMAL mode · 1200 display samples maximum · single-channel snapshot. Stop acquisition on the instrument for a stable capture if needed.</p><div id="waveMeta" class="hint">No waveform acquired.</div><canvas id="waveCanvas" aria-label="Voltage versus time plot"></canvas><div class="wave-controls"><label>Horizontal zoom <input id="waveZoom" type="range" min="1" max="20" step="1" value="1"></label><label>Horizontal position <input id="wavePan" type="range" min="0" max="1" step="0.001" value="0.5"></label><span id="waveCursor" class="hint"></span></div><div id="waveStats" class="wave-stats"></div></section>
+<section><div class="sectionhead"><h2>Waveform acquisition</h2><div class="buttons"><label for="waveChannel">Source</label><select id="waveChannel"><option value="1">CH1</option><option value="2">CH2</option></select><button id="waveCapture" data-connected data-waveform>Acquire waveform</button><button id="waveDemo" class="secondary">Demo</button><button id="waveCSV" class="secondary" disabled>Export CSV</button></div></div><p id="waveHint" class="hint">Connect a supported instrument to acquire waveforms, or use the offline demo.</p><div id="waveMeta" class="hint">No waveform acquired.</div><canvas id="waveCanvas" aria-label="Voltage versus time plot"></canvas><div class="wave-controls"><label>Horizontal zoom <input id="waveZoom" type="range" min="1" max="20" step="1" value="1"></label><label>Horizontal position <input id="wavePan" type="range" min="0" max="1" step="0.001" value="0.5"></label><span id="waveCursor" class="hint"></span></div><div id="waveStats" class="wave-stats"></div></section>
 
 </main><footer>Local instrument access only · No telemetry or external dependencies</footer>
 <script src="res/USBTMC.js"></script>
 <script src="res/SCPI.js"></script>
 <script src="res/Waveform.js"></script>
+<script src="res/InstrumentRegistry.js"></script>
 <script src="res/Rigol_DS1000Z.js"></script>
 <script src="res/LiveRefresh.js"></script>
 <script src="res/Studio.js"></script>

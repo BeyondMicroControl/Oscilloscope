@@ -1,5 +1,39 @@
 "use strict";
 
+function parsePreamble(text)
+{
+    if (typeof text !== "string")
+    {
+        throw Error("Expected text waveform preamble");
+    }
+    const fields = text.trim().split(",");
+    if (fields.length !== 10 || fields.some(x => !x.trim()))
+    {
+        throw Error("Invalid waveform preamble");
+    }
+    const [format,type,points,count,dx,x0,xref,dy,y0,yref] = fields.map(Number);
+    if (![format,type,points,count,dx,x0,xref,dy,y0,yref].every(Number.isFinite) || format !== 0 || type !== 0 || !Number.isInteger(points) || points<1 || points>1200 || dx <= 0 || dy <= 0)
+    {
+        throw Error("Invalid NORMAL/BYTE waveform calibration");
+    }
+    return {format,type,points,count,dx,x0,xref,dy,y0,yref};
+}
+
+function decodeWaveform(raw,p,channel)
+{
+    if (!(raw instanceof Uint8Array) || !raw.length || raw.length !== p.points)
+    {
+        throw Error("Waveform length differs from preamble: "+raw?.length+" / "+p.points);
+    }
+    const time = new Float64Array(raw.length),voltage = new Float64Array(raw.length);
+    for (let i = 0;i<raw.length;i++)
+    {
+        time[i] = (i-p.xref)*p.dx+p.x0;
+        voltage[i] = (raw[i]-p.y0-p.yref)*p.dy;
+    }
+    return {channel,preamble:p,time,voltage,raw,sampleInterval:p.dx,voltageResolution:p.dy,capturedAt:new Date().toISOString()};
+}
+
 function validatePNG(bytes,{allowRigolTextCRC = false} = {})
 {
     function crc32(bytes,start,end)
@@ -121,6 +155,50 @@ function validateBMP24(bytes)
 function RigolDS1000Z(scpi)
 {
     this.scpi = scpi;
+    this.lastScreenshotBytes = null;
+
+    this.getCapabilities = function()
+    {
+        return {
+            "channels": [1,2],
+            "waveform": true,
+            "waveformDescription": "NORMAL mode · 1200 display samples maximum · single-channel snapshot.",
+            "screenshotFormats": ["PNG","BMP"],
+            "liveScreenshot": true,
+            "acquisition": ["run","stop","single"]
+        };
+    };
+
+    this.getQuickCommands = function()
+    {
+        return {
+            "error": ":SYST:ERR?",
+            "trigger": ":TRIG:STAT?",
+            "timebase": ":TIM:SCAL?",
+            "ch1Scale": ":CHAN1:SCAL?",
+            "ch1Frequency": ":MEAS:ITEM? FREQ,CHAN1",
+            "run": ":RUN",
+            "stop": ":STOP"
+        };
+    };
+
+    this.run = function() { return this.scpi.execute(":RUN"); };
+    this.stop = function() { return this.scpi.execute(":STOP"); };
+    this.single = function() { return this.scpi.execute(":SING"); };
+
+    this.getWaveform = function(channel) { return this.waveform(channel); };
+
+    this.getScreenshot = function(format = "PNG")
+    {
+        if (format !== "PNG" && format !== "BMP")
+        {
+            throw new Error("Unsupported screenshot format");
+        }
+        return this.screenshot(format === "BMP" ? "BMP24" : "PNG");
+    };
+
+    this.getRawScreenshot = function() { return this.lastScreenshotBytes; };
+
 
     this.identify = function()
     {
@@ -173,4 +251,15 @@ function RigolDS1000Z(scpi)
         this.scpi.log("INFO","Validated PNG "+png.width+" x "+png.height+", "+png.bytes.length+" bytes");
         return new Blob([png.bytes],{type:"image/png"});
     };
+}
+
+function registerRigolDS1000Z(oRegistry)
+{
+    oRegistry.register({
+        id: "rigol-ds1000z",
+        usbFilters: [{vendorId: 0x1ab1, productId: 0x0517},{vendorId: 0x1ab1}],
+        matches: identity => /^(RIGOL|RIGOL TECHNOLOGIES(?:,? INC\.?)?)$/i.test(identity.manufacturer) &&
+            identity.model.toUpperCase() === "DS1202Z-E",
+        create: scpi => new RigolDS1000Z(scpi)
+    });
 }

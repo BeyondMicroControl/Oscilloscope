@@ -73,7 +73,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         return this.tag;
     };
 
-    this.connect = async function(filters = [{vendorId:0x1ab1}])
+    this.connect = async function(filters = [{classCode: 0xfe, subclassCode: 3}])
     {
         if (this.busy || this.device)
         {
@@ -84,7 +84,7 @@ function USBTMC({timeout = 12000,chunkSize = 1024*1024,maxBytes = 16*1024*1024} 
         {
             if (!globalThis.isSecureContext || !navigator.usb)
             {
-                throw new Error("Use Chrome or Edge in a secure context with WebUSB (local file, localhost or HTTPS where supported).");
+                throw new Error("Use a WebUSB-capable browser in a secure context (local file or HTTPS where supported).");
             }
             const device = await navigator.usb.requestDevice({filters});
             this.device = device;

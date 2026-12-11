@@ -1,39 +1,5 @@
 "use strict";
 
-function parsePreamble(text)
-{
-    if (typeof text !== "string")
-    {
-        throw Error("Expected text waveform preamble");
-    }
-    const fields = text.trim().split(",");
-    if (fields.length !== 10 || fields.some(x => !x.trim()))
-    {
-        throw Error("Invalid waveform preamble");
-    }
-    const [format,type,points,count,dx,x0,xref,dy,y0,yref] = fields.map(Number);
-    if (![format,type,points,count,dx,x0,xref,dy,y0,yref].every(Number.isFinite) || format !== 0 || type !== 0 || !Number.isInteger(points) || points<1 || points>1200 || dx <= 0 || dy <= 0)
-    {
-        throw Error("Invalid NORMAL/BYTE waveform calibration");
-    }
-    return {format,type,points,count,dx,x0,xref,dy,y0,yref};
-}
-
-function decodeWaveform(raw,p,channel)
-{
-    if (!(raw instanceof Uint8Array) || !raw.length || raw.length !== p.points)
-    {
-        throw Error("Waveform length differs from preamble: "+raw?.length+" / "+p.points);
-    }
-    const time = new Float64Array(raw.length),voltage = new Float64Array(raw.length);
-    for (let i = 0;i<raw.length;i++)
-    {
-        time[i] = (i-p.xref)*p.dx+p.x0;
-        voltage[i] = (raw[i]-p.y0-p.yref)*p.dy;
-    }
-    return {channel,preamble:p,time,voltage,raw,capturedAt:new Date().toISOString()};
-}
-
 function statistics(w)
 {
     let min = Infinity,max = -Infinity,sum = 0,squares = 0;
@@ -49,7 +15,7 @@ function statistics(w)
 
 function waveformCSV(w)
 {
-    return "time_s,voltage_v,raw_byte\n"+Array.from(w.time,(t,i) => [t,w.voltage[i],w.raw[i]].join(",")).join("\n")+"\n";
+    return "time_s,voltage_v,raw_byte\n"+Array.from(w.time,(t,i) => [t,w.voltage[i],w.raw?.[i] ?? ""].join(",")).join("\n")+"\n";
 }
 
 function WaveformView(canvas,info)
@@ -112,7 +78,7 @@ function WaveformView(canvas,info)
             return;
         }
         const n = w.time.length,span = Math.max(1,Math.min(n-1,Math.round((n-1)/this.zoom))),start = Math.max(0,Math.min(n-1-span,Math.round(this.center*(n-1)-span/2))),end = Math.min(n-1,start+span);
-        const s = statistics(w),pad = Math.max((s.max-s.min)*.12,w.preamble.dy*4),lo = s.min-pad,hi = s.max+pad;
+        const s = statistics(w),pad = Math.max((s.max-s.min)*.12,(w.voltageResolution || 0.000001)*4),lo = s.min-pad,hi = s.max+pad;
         const x = i => left+(i-start)/Math.max(1,end-start)*(right-left),y = v => bottom-(v-lo)/(hi-lo)*(bottom-top);
         g.font = "11px ui-monospace, monospace";
         g.textBaseline = "middle";
