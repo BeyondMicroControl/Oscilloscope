@@ -1,7 +1,9 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import {makeHeader,makeCommand,parseResponse,USBTMC} from "../js/USBTMC.js";
-import {parseBlock,isQuery,SCPI} from "../js/SCPI.js";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+require("../js/USBTMC.js");
+const {makeHeader,makeCommand,parseResponse,USBTMC} = globalThis.OSCILLOSCOPE;
+require("../js/SCPI.js");
+const {parseBlock,isQuery,SCPI} = globalThis.OSCILLOSCOPE;
 test("IDN packet, EOM and alignment",()=>{
   assert.deepEqual([...makeCommand(new TextEncoder().encode("*IDN?\n"),1)],[1,1,254,0,6,0,0,0,1,0,0,0,42,73,68,78,63,10,0,0]);
 });
