@@ -77,7 +77,8 @@ Use [data/](data/README.md) for user-owned diagnostic session JSON, equipment in
 - res/LiveRefresh.js: client-side screenshot refresh scheduling.
 - res/Studio.js: oscilloscope console UI, file import and export.
 - res/TestBench.js: central diagnostic protocol and PCB mapping UI.
-- res/DiagnosticData.js: session and equipment data models, local file import/export.
+- res/DiagnosticData.js: equipment and legacy session models, local file import/export.
+- res/DiagnosticSession.js: AI-prepared v2 session validation, migration and findings persistence.
 - res/ToolManager.js and res/ComponentID.js: standalone equipment and component tools.
 - res/tools.css: shared diagnostic tool styling.
 - res/studio.css: application styling.
@@ -143,16 +144,20 @@ The common driver contract is documented in [docs/INSTRUMENT_DRIVER.md](docs/INS
 The optional driver configuration API supports partial channel, main timebase and edge-trigger settings, normalized readback with explicit mismatches, acquisition status/settings and bounded instrument error queue reporting. Supported groups and values are advertised through getCapabilities(). The Rigol DS1202Z-E is the initial implementation. The API does not change physical probe switches or guarantee fresh acquisitions, and callers must serialize operations and explicitly check both readback and instrument errors. No new UI or diagnostic execution workflow is introduced yet. See [the configuration contract and hardware acceptance procedure](docs/INSTRUMENT_DRIVER.md#optional-generic-configuration-api-v040). Screenshot transfer, live refresh, existing SCPI profiles and standalone file loading are unchanged.
 
 
-### Diagnostic test bench — foundation preview
+### Diagnostic test bench — AI-prepared storyboard
 
-The central entry point is now index.html, not the scope display. A session owns an ordered measurement protocol, optional PCB photo, normalized annotation coordinates, equipment inventory snapshot, manual connection plans and observed results. Equipment manager and component identification are independent tools. The previous instrument UI is available at tools/Oscilloscope.html; its transport and driver remain intact. Manual instruments and automated instruments are peers in the protocol, not separate diagnostic workflows.
+The test bench is a session runner, not a protocol authoring form. Give the AI your briefing, original/annotated PCB photographs, equipment inventory JSON, and [the session JSON API](docs/SESSION_API.md). The AI prepares one self-contained session JSON containing image bytes, overlay geometry, equipment, an ordered storyboard, actions and requested measurements.
 
-- tools/ToolManager.html: editable equipment specification inventory (including a Rigol reference template).
-- tools/ComponentID.html: numeric marking and resistor color band calculators; verify the encoding convention and ratings separately.
-- index.html: ordered protocol, PCB marking, equipment assignments, step navigation, result recording, local session export/import and AI report export.
-- tools/Oscilloscope.html: standalone direct USB instrument console, optional launch from a protocol step.
-- res/StudioURL.js: local, percent-encoded URI argument container inspired by RetroAppleJS's URL parser (parse/addURI/getURI).
+Open the session at index.html, follow each step, record the actual results, attach exported scope screenshots/CSV/logs or other evidence, then save the same session document. Return it to the AI for interpretation and additional steps. The prepared plan is read-only in the test bench; only findings are updated. Multiple image views and overlay toggling are supported.
 
-URI arguments name, step, script, channel and interval stage a step or populate the scope console. They do not execute commands, connect to USB, apply settings or load files. Example: index.html?name=Identity%20check&script=%2AIDN%3F&channel=1&interval=1000 . The explicit user action opens the scope console with the staged script; the existing Run script confirmation remains mandatory. Avoid sensitive data in URLs. Photos and full inventory/session data remain explicit file imports/exports rather than URL payloads. Scope results are still manually transferred to the protocol in this preview; automatic result capture and attachment linking are subsequent milestones.
+- tools/ToolManager.html: standalone equipment inventory and specification editor.
+- tools/ComponentID.html: offline marking and resistor band helper.
+- tools/Oscilloscope.html: standalone USB oscilloscope console; staged launch from a storyboard step.
+- data/example-session.json: complete text-only demonstration.
+- docs/SESSION_API.md: exact versioned session format, authoring rules, limits and examples for AI exchange.
 
-See [diagnostic roadmap](docs/DIAGNOSTIC_ROADMAP.md). No server, network service or external runtime dependencies are introduced.
+Direct file write-back is optional via the browser File System Access API after explicit file selection and permission. Otherwise Save session downloads the complete JSON for manual replacement in data/. No separate findings report is required. Previous v1 single-photo sessions with valid steps can be migrated on opening.
+
+Small URI requests using name, step, script, channel and interval remain supported; they stage a minimal storyboard or scope console request, not a full photo-based session. No commands execute automatically. Scope results are attached manually in this increment; automatic result capture remains future work. No backend or external runtime dependencies.
+
+See [diagnostic roadmap](docs/DIAGNOSTIC_ROADMAP.md).

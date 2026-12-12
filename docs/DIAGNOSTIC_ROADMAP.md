@@ -6,7 +6,7 @@ The central abstraction is the diagnostic session and interactive test protocol.
 
 Case and board → hypothesis / objective → ordered measurement step → equipment and connection plan → user verifies physical setup → manual measurement or explicit instrument action → recorded result → interpretation → next step.
 
-An interactive PCB map and protocol editor are available as an early foundation preview, brought forward from v0.5.2 without claiming the completed milestone. Equipment manager and component marking helper are standalone pages. The scope console is one tool. Version remains 0.4.0 until the next complete release.
+An interactive PCB map and AI-prepared protocol runner are available as an early foundation preview, brought forward from v0.5.2 without claiming the completed milestone. Equipment manager and component marking helper are standalone pages. The scope console is one tool. Version remains 0.4.0 until the next complete release.
 
 | Version | Milestone |
 |---|---|
@@ -20,9 +20,9 @@ An interactive PCB map and protocol editor are available as an early foundation 
 
 ## Current preview
 
-One photo per session with normalized point coordinates, ordered measurement steps, multiple equipment/probe bindings per step, manual expected/observed results, saved inventory snapshots, session JSON export/import, annotated PNG and structured text report. Text-only connections permit diagnosis before a photo is available. Equipment records include user-entered specifications and source references; reference templates are not a safety certification. A URI can stage one protocol step or a scope script. No automatic hardware execution, cross-tab result transfer, multiple photo views, automatic component recognition, persistent browser database, or AI service calls yet.
+AI authors the briefing, self-contained session images and overlays, equipment snapshot, ordered storyboard, physical actions and measurement fields using [SESSION_API.md](SESSION_API.md). The user runs the prepared storyboard and records findings and evidence inside the same session file. Multiple photo views, point/rectangle overlays, typed readings, action checklists, notes, status, embedded attachments and explicit local save/download are implemented as a foundation preview. No AI service calls or automatic hardware execution are introduced. Manual scope evidence attachment is supported; automatic capture-to-step linking remains future work.
 
-Local session and equipment files belong in data/ alongside exported evidence. This is a user-managed directory, not an automatically loaded runtime dependency. See [data directory guidance](../data/README.md).
+Local session and equipment files belong in data/. See [data directory guidance](../data/README.md).
 
 ## Next steps
 

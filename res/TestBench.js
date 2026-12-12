@@ -23,6 +23,7 @@ function TestBench()
 
     function updateButtons()
     {
+        $("workspace").inert = busy;
         $("openSession").disabled = busy;
         $("saveSession").disabled = busy || !oSession.document;
         $("saveCopy").disabled = busy || !oSession.document;
@@ -31,6 +32,7 @@ function TestBench()
         $("previous").disabled = busy || stepIndex === 0;
         $("next").disabled = busy || !oSession.document || stepIndex >= oSession.document.steps.length-1;
         $("stepSelect").disabled = busy;
+        $("recordNext").textContent = oSession.document && stepIndex === oSession.document.steps.length-1 ? "Record findings" : "Record findings & next";
     }
 
     function markChanged()
@@ -276,12 +278,19 @@ function TestBench()
         fileHandle = handle;
         fileName = file.name;
         dirty = false;
-        stepIndex = 0;
+        showSession();
+        status("Session loaded. Follow the storyboard and record actual findings.");
+    }
+
+    function showSession()
+    {
+        const firstPending = oSession.document.steps.findIndex(item =>
+            !oSession.document.findings.some(result => result.stepId === item.id && result.status !== "planned"));
+        stepIndex = firstPending < 0 ? 0 : firstPending;
         $("sessionTitle").textContent = oSession.document.title;
         $("briefing").textContent = oSession.document.briefing;
         $("workspace").hidden = false;
         renderStep();
-        status("Session loaded. Follow the storyboard and record actual findings.");
     }
 
     $("openSession").onclick = async() =>
@@ -436,6 +445,34 @@ function TestBench()
             event.returnValue = "";
         }
     });
+    // Retain small URI-staged requests as an optional convenience, not a
+    // replacement for a complete AI-authored session.
+    try
+    {
+        const oURL = new StudioURL();
+        const args = oURL.parse(window.location.href);
+        if (Object.keys(args).length)
+        {
+            const id = args.step || "M1";
+            oSession.replace({
+                schema:"vibediagnostics.session.v2",id:"uri-request",title:args.name || "URI diagnostic request",
+                briefing:"URI-staged request only; equipment and physical setup have not been verified.",
+                equipment:{schema:"oscilloscope.inventory.v1",items:[]},
+                images:[],annotations:[],
+                steps:[{
+                    id,title:args.name || "Review staged request",objective:"Review the proposed measurement before proceeding.",
+                    powerState:"Not specified — verify",safety:"Verify actual equipment, circuit and reference points before any physical or instrument operation.",
+                    expected:"Record only actual observations.",imageIds:[],equipmentIds:[],connections:[],actions:[],measurements:[],
+                    scope:args.script !== undefined ? {script:args.script,channel:args.channel || "1",interval:args.interval || "1000"} : null
+                }],
+                findings:[]
+            });
+            dirty = true;
+            showSession();
+            status("URI request staged. No instrument commands have been executed.");
+        }
+    }
+    catch (error) { status("URI rejected: "+error.message); }
     updateButtons();
 }
 
