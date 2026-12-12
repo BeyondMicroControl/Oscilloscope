@@ -7,18 +7,38 @@ const vm = require("node:vm");
 test("classic scripts are explicitly loaded in dependency order", function()
 {
     const root = path.join(__dirname, "..");
-    const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+    const html = fs.readFileSync(path.join(root, "tools", "Oscilloscope.html"), "utf8");
     const scripts = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g), m => m[1]);
-    assert.deepEqual(scripts, ["res/USBTMC.js", "res/SCPI.js", "res/Waveform.js", "res/InstrumentRegistry.js", "res/Rigol_DS1000Z.js", "res/LiveRefresh.js", "res/Studio.js"]);
+    assert.deepEqual(scripts, ["../res/USBTMC.js", "../res/SCPI.js", "../res/Waveform.js", "../res/InstrumentRegistry.js", "../res/Rigol_DS1000Z.js", "../res/LiveRefresh.js", "../res/StudioURL.js", "../res/Studio.js"]);
     assert.doesNotMatch(html, /type=["']module["']/);
     for (const script of scripts)
     {
-        const code = fs.readFileSync(path.join(root, script), "utf8");
+        const code = fs.readFileSync(path.join(root, "tools", script), "utf8");
         assert.doesNotMatch(code, /^\s*(import|export)\s/m);
         assert.doesNotMatch(code, /\bimport\s*\(/);
         assert.doesNotMatch(code, /\bclass\s+\w+\s*\{/);
         assert.doesNotMatch(code, /\(function\s*\(scope\)/);
         assert.doesNotMatch(code, /globalThis\.OSCILLOSCOPE/);
         new vm.Script(code, { filename: script });
+    }
+});
+
+
+test("test bench and standalone tools load classic local resources", function()
+{
+    const root = path.join(__dirname,"..");
+    for (const page of ["index.html","tools/ToolManager.html","tools/ComponentID.html","tools/Oscilloscope.html"])
+    {
+        const filename = path.join(root,page);
+        const html = fs.readFileSync(filename,"utf8");
+        const scripts = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g),m => m[1]);
+        assert.ok(scripts.length);
+        for (const script of scripts)
+        {
+            assert.doesNotMatch(script,/^(?:https?:|\/\/)/);
+            const code = fs.readFileSync(path.join(path.dirname(filename),script),"utf8");
+            new vm.Script(code,{filename:script});
+            assert.doesNotMatch(code,/\bimport\s*\(/);
+        }
     }
 });

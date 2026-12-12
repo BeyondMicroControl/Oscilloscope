@@ -512,6 +512,31 @@ function Studio()
         record("INFO","WebUSB unavailable. Use a WebUSB-capable browser and allow USB access; offline demo remains available.");
     }
     resetInstrument();
+    try
+    {
+        const oURL = new StudioURL();
+        const args = oURL.parse(window.location.href);
+        if (args.script !== undefined)
+        {
+            $("script").value = args.script;
+            $("profile").textContent = "URI-staged protocol "+(args.step || "")+" "+(args.name || "")+" — review before execution";
+            record("INFO","URI script staged; no commands executed.");
+        }
+        if (args.interval !== undefined)
+        {
+            $("liveInterval").value = args.interval;
+            oLiveRefresh.setInterval(Number(args.interval));
+        }
+        if (args.channel !== undefined)
+        {
+            if (["1","2"].includes(args.channel))$("waveChannel").value = args.channel;
+            else record("WARN","Requested channel is not available in the offline demo; select after connection.");
+        }
+    }
+    catch (error)
+    {
+        record("WARN","URI arguments rejected: "+error.message);
+    }
     refresh();
 }
 

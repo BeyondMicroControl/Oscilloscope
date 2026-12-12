@@ -20,7 +20,7 @@ The application consists of ordinary HTML, JavaScript and CSS files. Keep the di
 ### Run directly from the filesystem
 
 1. Download or clone the repository, or copy its files from an existing local installation.
-2. Open `index.html` directly in a WebUSB-capable browser such as Chrome or Edge. The application runs from a `file://` URL.
+2. Open `index.html` directly to enter the diagnostic test bench. The application runs from a `file://` URL. Only direct USB instrument control needs a WebUSB-capable browser.
 3. Connect the oscilloscope via USB and grant access when the browser prompts you.
 
 No server needs to be started. No Python, Node.js, npm, or command-line tools are required to run the application. Browser/OS support and USB device permissions still apply; WebUSB availability from local files depends on browser security policy.
@@ -35,7 +35,7 @@ The hosted edition is a convenience, not a dependency of the standalone applicat
 
 ### Connect the instrument
 
-Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Click Connect USB and select your USBTMC instrument. Studio queries *IDN? automatically and selects a registered driver by manufacturer and model. The Rigol USB descriptor may identify it as DS1000Z Series rather than the precise model. Unsupported or unrecognized instruments are restricted to the manual SCPI console and offline demo; model-specific controls stay disabled.
+Disconnect WebUSBTMC, Ultra Sigma, and any VM that holds the USB device. Use the rear USB device port; choose Computer for the USB device setting where applicable. Open Oscilloscope console from the test bench, click Connect USB and select your USBTMC instrument. Studio queries *IDN? automatically and selects a registered driver by manufacturer and model. The Rigol USB descriptor may identify it as DS1000Z Series rather than the precise model. Unsupported or unrecognized instruments are restricted to the manual SCPI console and offline demo; model-specific controls stay disabled.
 
 On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ultra Sigma. On Linux, USB permissions may be required. Safari and Firefox do not support WebUSB.
 
@@ -122,3 +122,18 @@ The common driver contract is documented in [docs/INSTRUMENT_DRIVER.md](docs/INS
 ### Generic instrument configuration (v0.4.0)
 
 The optional driver configuration API supports partial channel, main timebase and edge-trigger settings, normalized readback with explicit mismatches, acquisition status/settings and bounded instrument error queue reporting. Supported groups and values are advertised through getCapabilities(). The Rigol DS1202Z-E is the initial implementation. The API does not change physical probe switches or guarantee fresh acquisitions, and callers must serialize operations and explicitly check both readback and instrument errors. No new UI or diagnostic execution workflow is introduced yet. See [the configuration contract and hardware acceptance procedure](docs/INSTRUMENT_DRIVER.md#optional-generic-configuration-api-v040). Screenshot transfer, live refresh, existing SCPI profiles and standalone file loading are unchanged.
+
+
+### Diagnostic test bench — foundation preview
+
+The central entry point is now index.html, not the scope display. A session owns an ordered measurement protocol, optional PCB photo, normalized annotation coordinates, equipment inventory snapshot, manual connection plans and observed results. Equipment manager and component identification are independent tools. The previous instrument UI is available at tools/Oscilloscope.html; its transport and driver remain intact. Manual instruments and automated instruments are peers in the protocol, not separate diagnostic workflows.
+
+- tools/ToolManager.html: editable equipment specification inventory (including a Rigol reference template).
+- tools/ComponentID.html: numeric marking and resistor color band calculators; verify the encoding convention and ratings separately.
+- index.html: ordered protocol, PCB marking, equipment assignments, step navigation, result recording, local session export/import and AI report export.
+- tools/Oscilloscope.html: standalone direct USB instrument console, optional launch from a protocol step.
+- res/StudioURL.js: local, percent-encoded URI argument container inspired by RetroAppleJS's URL parser (parse/addURI/getURI).
+
+URI arguments name, step, script, channel and interval stage a step or populate the scope console. They do not execute commands, connect to USB, apply settings or load files. Example: index.html?name=Identity%20check&script=%2AIDN%3F&channel=1&interval=1000 . The explicit user action opens the scope console with the staged script; the existing Run script confirmation remains mandatory. Avoid sensitive data in URLs. Photos and full inventory/session data remain explicit file imports/exports rather than URL payloads. Scope results are still manually transferred to the protocol in this preview; automatic result capture and attachment linking are subsequent milestones.
+
+See [diagnostic roadmap](docs/DIAGNOSTIC_ROADMAP.md). No server, network service or external runtime dependencies are introduced.

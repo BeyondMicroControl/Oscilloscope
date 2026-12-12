@@ -1,66 +1,46 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Oscilloscope Studio</title><link rel="stylesheet" href="res/studio.css"></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oscilloscope Studio — Diagnostic test bench</title>
+<link rel="stylesheet" href="res/studio.css">
+<link rel="stylesheet" href="tools/tools.css">
+</head>
 <body>
-<header><div><h1>Oscilloscope Studio <small>0.4.0</small></h1><p>BeyondMicroControl / WebUSB instrument console</p></div><div id="status" role="status">Disconnected</div></header>
+<header><div><h1>Diagnostic test bench <small>0.4.0 preview</small></h1><p>BeyondMicroControl · local interactive diagnostic protocol</p></div><nav class="tool-nav"><a href="tools/ToolManager.html" target="_blank" rel="noopener">Equipment manager</a><a href="tools/ComponentID.html" target="_blank" rel="noopener">Component ID</a><a href="tools/Oscilloscope.html" target="_blank" rel="noopener">Oscilloscope console</a></nav></header>
 <main>
-<section class="connection"><div><strong id="identity">No instrument</strong><p><span id="driverStatus">USBTMC · direct browser connection</span></p></div><div class="buttons"><button id="connect">Connect USB</button><button id="disconnect" class="secondary">Disconnect</button></div></section>
-<section class="instrument-panel">
-    <div class="sectionhead">
-        <h2>Instrument display</h2>
-        <div class="buttons">
-            <button id="liveToggle" aria-pressed="false" disabled>Start live refresh</button>
-            <label for="liveInterval">Refresh interval</label>
-            <select id="liveInterval">
-                <option value="250">250 ms</option>
-                <option value="500">500 ms</option>
-                <option value="1000" selected>1 s</option>
-                <option value="2000">2 s</option>
-                <option value="5000">5 s</option>
-            </select>
-        </div>
-    </div>
-    <div class="instrument-layout">
-        <div class="instrument-screen">
-            <img id="screen" alt="Captured oscilloscope screen" hidden>
-            <div id="screenPlaceholder">Connect the instrument and capture its display.</div>
-        </div>
-        <div class="instrument-controls">
-            <h3>Acquisition</h3>
-            <div class="acquisition-buttons">
-                <button id="scopeRun" class="secondary" data-connected data-acquisition="run">Run</button>
-                <button id="scopeStop" class="secondary" data-connected data-acquisition="stop">Stop</button>
-                <button id="scopeSingle" class="secondary" data-connected data-acquisition="single">Single</button>
-            </div>
-            <p class="hint">These controls operate the physical scope. Pausing live refresh does not stop acquisition.</p>
-            <h3>Capture &amp; export</h3>
-            <div class="buttons">
-                <button id="capture" data-connected data-format="PNG">Capture PNG</button>
-                <button id="captureBMP" class="secondary" data-connected data-format="BMP">Capture BMP</button>
-                <a id="savePNG" class="linkbutton" download="oscilloscope-screen.png" hidden>Download PNG</a>
-                <button id="saveRaw" class="secondary" hidden>Download raw capture</button>
-            </div>
-            <p id="liveStatus" class="hint" role="status">Live refresh off</p>
-            <p id="screenStatus" class="hint" role="status">No capture yet.</p>
-        </div>
-    </div>
-    <p class="hint">Native screenshot refresh; actual speed depends on instrument rendering and USB transfer time. Controls and scripts share the same USB connection. Physical probe settings and safe grounding remain manual.</p>
+<section>
+<div class="sectionhead"><h2>Diagnostic session</h2><div class="buttons"><button id="openSession" class="secondary">Open session</button><button id="saveSession">Save session</button><button id="openInventory" class="secondary">Import equipment</button></div></div>
+<div class="tool-fields"><label>Board / fault<input id="title" maxlength="160" placeholder="e.g. Mathfel indoor unit — no power"></label><label>Photo side<select id="side"><option value="top">Top</option><option value="bottom">Bottom</option><option value="other">Other view</option></select></label></div>
+<input id="sessionFile" type="file" accept=".json,application/json" hidden><input id="inventoryFile" type="file" accept=".json,application/json" hidden><input id="photoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<p id="status" class="tool-status" role="status"></p><p id="inventoryStatus" class="hint">No equipment imported. Create or edit your inventory in Equipment manager.</p>
 </section>
-<div class="columns">
-<section><h2>SCPI console</h2><label for="command">Single command or semicolon-separated message</label><div class="inputrow"><input id="command" value="*IDN?" spellcheck="false"><button id="execute" data-connected>Execute</button></div>
-<p class="hint">Queries automatically read the response. Other commands only write.</p>
-<div class="quick"><button class="secondary" data-connected data-command="*IDN?">Identify</button><button class="secondary" data-connected data-quick="error" hidden>Error status</button><button class="secondary" data-connected data-quick="trigger" hidden>Trigger status</button><button class="secondary" data-connected data-quick="timebase" hidden>Timebase</button><button class="secondary" data-connected data-quick="ch1Scale" hidden>CH1 scale</button><button class="secondary" data-connected data-quick="ch1Frequency" hidden>CH1 frequency</button><button class="secondary" data-connected data-quick="run" hidden>Run</button><button class="secondary" data-connected data-quick="stop" hidden>Stop</button></div>
-<hr><h2>Measurement script</h2><p id="profile" class="hint">One SCPI message per line. Review imported commands before execution.</p><label for="script">Script</label><textarea id="script" rows="8" spellcheck="false">*IDN?</textarea><div class="buttons"><button id="runScript" data-connected>Run script</button><button id="load" class="secondary">Import JSON / SCPI</button><input id="file" type="file" accept=".json,.txt,.scpi" hidden></div></section>
-<section><div class="sectionhead"><h2>Communication log</h2><div class="buttons"><button id="clear" class="secondary">Clear</button><button id="export" class="secondary">Export JSON</button></div></div><pre id="log" tabindex="0" aria-label="Communication log"></pre><p class="hint">USB transfer failure closes the connection; reconnect before retrying. Instrument command errors may require a separate error query.</p></section>
+<section class="tool-notice"><strong>Manual safety verification required.</strong> Verify power state, reference node and ratings before connecting. Earth-referenced scope channel grounds share protective earth: never connect ground clips to different live potentials or defeat protective earth. Use suitably rated differential/isolated equipment where necessary. Continuity/resistance testing requires de-energized, safely discharged circuitry. Verify output/load compatibility. A protocol is not permission to probe or energize.</section>
+<div class="tool-grid">
+<section>
+<div class="sectionhead"><h2>Interactive test protocol</h2><button id="newStep" class="secondary">Add step</button></div>
+<p id="progress" class="hint"></p><div id="stepList" class="tool-list"></div>
+<div class="buttons"><button id="previous" class="secondary">Previous</button><button id="next" class="secondary">Next</button><button id="moveUp" class="secondary">Move up</button><button id="moveDown" class="secondary">Move down</button></div>
+<h3>Selected measurement</h3>
+<div class="tool-fields"><label class="wide">Title<input id="stepTitle" maxlength="160"></label><label class="wide">Objective<textarea id="objective" rows="2"></textarea></label><label>Power state<input id="powerState" maxlength="160"></label><label>Status<select id="stepStatus"><option>planned</option><option>measured</option><option>inconclusive</option><option>skipped</option></select></label></div>
+<h3>Equipment and connections</h3><div id="bindings"></div><button id="addBinding" class="secondary">Add connection</button>
+<div class="tool-fields"><label class="wide">Expected result / units<textarea id="expected" rows="2"></textarea></label><label class="wide">Safety checks and manual instructions<textarea id="safety" rows="3"></textarea></label><label class="wide">Observed result / units / uncertainty<textarea id="observed" rows="3"></textarea></label></div>
+<details><summary>Optional SCPI preparation for scope console</summary><p class="hint">Commands are staged, never automatically executed. Use only with a compatible connected instrument.</p><div class="tool-fields"><label>Channel<select id="scopeChannel"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Refresh interval<select id="scopeInterval"><option>250</option><option>500</option><option selected>1000</option><option>2000</option><option>5000</option></select></label><label class="wide">SCPI script<textarea id="script" rows="4" maxlength="8192"></textarea></label></div><div class="buttons"><button id="launchScope" class="secondary">Open scope with staged script</button><button id="copyURI" class="secondary">Copy step URI</button></div><input id="uri" readonly aria-label="Generated step URI"></details>
+<div class="buttons"><button id="saveStep">Save step / result</button><button id="removeStep" class="secondary">Remove step</button></div>
+</section>
+<section>
+<div class="sectionhead"><h2>PCB mapping</h2><div class="buttons"><button id="openPhoto">Load photo</button><button id="annotated" class="secondary" disabled>Export annotated PNG</button></div></div>
+<p class="hint">Click a location to create a stable point ID. A protocol can also use text-only locations without a photo.</p>
+<div id="board" class="board-stage" hidden><img id="photo" alt="PCB photograph for marking"><div id="markers" class="board-markers"></div></div><p id="placeholder">Optional: load a PCB photograph.</p>
+<h3>Measurement points</h3><div id="pointList" class="tool-list"></div>
+<div class="tool-fields"><label>Point label<input id="pointLabel" maxlength="160"></label><label>Type<select id="pointKind"><option>test point</option><option>component pin</option><option>reference</option><option>connector</option><option>other</option></select></label><label class="wide">Identification / uncertainty<textarea id="pointNotes" rows="3"></textarea></label></div>
+<div class="buttons"><button id="savePoint" disabled>Save point</button><button id="removePoint" class="secondary" disabled>Remove point</button></div>
+</section>
 </div>
-<section><div class="sectionhead"><h2>Waveform acquisition</h2><div class="buttons"><label for="waveChannel">Source</label><select id="waveChannel"><option value="1">CH1</option><option value="2">CH2</option></select><button id="waveCapture" data-connected data-waveform>Acquire waveform</button><button id="waveDemo" class="secondary">Demo</button><button id="waveCSV" class="secondary" disabled>Export CSV</button></div></div><p id="waveHint" class="hint">Connect a supported instrument to acquire waveforms, or use the offline demo.</p><div id="waveMeta" class="hint">No waveform acquired.</div><canvas id="waveCanvas" aria-label="Voltage versus time plot"></canvas><div class="wave-controls"><label>Horizontal zoom <input id="waveZoom" type="range" min="1" max="20" step="1" value="1"></label><label>Horizontal position <input id="wavePan" type="range" min="0" max="1" step="0.001" value="0.5"></label><span id="waveCursor" class="hint"></span></div><div id="waveStats" class="wave-stats"></div></section>
-
-</main><footer>Local instrument access only · No telemetry or external dependencies</footer>
-<script src="res/USBTMC.js"></script>
-<script src="res/SCPI.js"></script>
-<script src="res/Waveform.js"></script>
-<script src="res/InstrumentRegistry.js"></script>
-<script src="res/Rigol_DS1000Z.js"></script>
-<script src="res/LiveRefresh.js"></script>
-<script src="res/Studio.js"></script>
+<section><h2>AI handoff</h2><p class="hint">Share the annotated photo and structured report with an AI model if you choose. This application does not send anything to an AI service. Save edits before exporting; review confidential information first.</p><div class="buttons"><button id="generateReport">Generate report</button><button id="downloadReport" class="secondary">Download report</button><button id="copyReport" class="secondary">Copy report</button></div><textarea id="report" readonly rows="8" aria-label="Structured diagnostic report"></textarea></section>
+</main><footer>Standalone client-side test bench · No server · No automatic probing</footer>
+<script src="res/StudioURL.js"></script>
+<script src="tools/DiagnosticData.js"></script>
+<script src="tools/TestBench.js"></script>
 </body></html>
