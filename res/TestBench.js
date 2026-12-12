@@ -103,14 +103,8 @@ function TestBench()
         {
             const related = active.has(annotation.id);
             const marker = element("div",annotation.id,$("markers"),annotation.shape === "rect" ? "board-region" : "board-marker");
-            marker.style.left = 100*annotation.x+"%";
-            marker.style.top = 100*annotation.y+"%";
+            new ImageAnnotations().layout(marker,annotation);
             marker.title = annotation.label;
-            if (annotation.shape === "rect")
-            {
-                marker.style.width = 100*annotation.width+"%";
-                marker.style.height = 100*annotation.height+"%";
-            }
             if (related)marker.classList.add("active-point");
             element("p",(related ? "► " : "")+annotation.id+" — "+annotation.label+
                 (annotation.notes ? " · "+annotation.notes : ""),$("pointList"),related ? "active-annotation" : "hint");

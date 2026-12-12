@@ -47,3 +47,5 @@
 #stepSelect {width:100%}
 #photo {max-width:100%}
 @media(max-width:850px){.storyboard-grid{grid-template-columns:1fr}}
+
+.probe-visual{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}.probe-photo{display:block;width:100%;height:auto;object-fit:contain;max-height:420px}.probe-visual canvas{cursor:crosshair;max-height:none}#probeEditor fieldset{margin:.75rem 0;padding:.75rem;min-width:0}#probeEditor label{display:block;margin:.4rem 0}#probeEditor button{margin:.3rem .3rem .3rem 0}#probeEditor select[multiple]{width:100%}#probeEditor textarea{width:100%}@media(max-width:700px){.probe-visual{grid-template-columns:1fr}}

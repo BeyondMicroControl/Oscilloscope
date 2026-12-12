@@ -11,7 +11,7 @@
 <header><div><h1>Equipment manager</h1><p>Local diagnostic equipment inventory</p></div><nav class="tool-nav"><a href="../index.html">Test bench</a><a href="../index.html">PCB mapping</a><a href="ComponentID.html">Component identification</a></nav></header>
 <main>
 <section>
-<div class="buttons"><button id="newTool">New equipment</button><button id="rigolTemplate" class="secondary">Add Rigol reference template</button><button id="importInventory" class="secondary">Import inventory</button><button id="exportInventory" class="secondary">Save inventory JSON</button><input id="inventoryFile" type="file" accept=".json,application/json" hidden></div>
+<div class="buttons"><button id="newTool">New equipment</button><button id="rigolTemplate" class="secondary">Add Rigol reference template</button><button id="importEquipment" class="secondary">Import equipment</button><input id="equipmentFile" type="file" accept=".json,application/json" hidden><button id="importInventory" class="secondary">Import inventory</button><button id="exportInventory" class="secondary">Save inventory JSON</button><input id="inventoryFile" type="file" accept=".json,application/json" hidden></div>
 <p class="hint">Record what is actually available and its verified limits. Blank specifications mean unknown, not unlimited. Save the JSON explicitly in the project’s local data/ directory; no server or cross-file browser storage is required.</p>
 <p id="status" class="tool-status" role="status"></p>
 </section>
@@ -31,11 +31,13 @@
 <label class="wide">Source / datasheet reference<textarea id="source" rows="2"></textarea></label>
 <label class="wide">Notes and limitations<textarea id="notes" rows="3"></textarea></label>
 </div>
-<div class="buttons"><button id="saveTool">Save equipment</button><button id="removeTool" class="secondary">Remove equipment</button></div>
+<div id="probeEditor" hidden></div>
+<div class="buttons"><button id="exportEquipment" class="secondary">Export equipment JSON</button><button id="saveTool">Save equipment</button><button id="removeTool" class="secondary">Remove equipment</button></div>
 </section>
 </div>
 <section class="tool-notice">An inventory is not a safety certification. Verify the actual tool, probe, common-mode rating, input range, insulation, CAT rating and ground reference before connecting to a circuit.</section>
 </main><footer>All equipment data remains local unless you explicitly share an exported file.</footer>
 <script src="../res/DiagnosticData.js"></script>
+<script src="../res/ProbeEquipmentEditor.js"></script>
 <script src="../res/ToolManager.js"></script>
 </body></html>
