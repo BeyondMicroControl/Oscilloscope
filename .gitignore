@@ -1,1 +1,6 @@
 .DS_Store
+
+# Local diagnostic data may contain private board images, serials and measurements.
+/data/*
+!/data/README.md
+!/data/read-only.json

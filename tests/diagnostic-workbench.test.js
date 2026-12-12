@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname,"..");
 const {ToolInventory,PCBSession,StudioURL,ComponentCodes} = new Function(
-    ["tools/DiagnosticData.js","res/StudioURL.js","tools/ComponentID.js"].map(p => fs.readFileSync(path.join(root,p),"utf8")).join("\n")+
+    ["res/DiagnosticData.js","res/StudioURL.js","res/ComponentID.js"].map(p => fs.readFileSync(path.join(root,p),"utf8")).join("\n")+
     "\nreturn {ToolInventory,PCBSession,StudioURL,ComponentCodes};"
 )();
 

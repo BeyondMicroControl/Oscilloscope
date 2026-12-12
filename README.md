@@ -1,5 +1,5 @@
-# Oscilloscope
-SCPI web interface for vibe analysis
+# VibeDiagnostics
+Standalone client-side electronics diagnostic test bench
 
 ## Oscilloscope Studio v0.4.0
 
@@ -45,7 +45,7 @@ On Windows, Chrome may need a WinUSB binding; changing drivers can break VISA/Ul
 2. Execute `:CHAN1:DISP ON;:CHAN2:DISP OFF;:TIM:SCAL 0.001`.
 3. Query `:CHAN1:DISP?`, `:CHAN2:DISP?`, and `:TIM:SCAL?` individually (expect 1, 0, and 0.001), then `:SYST:ERR?`.
 4. Capture PNG and verify the image matches the scope display.
-5. Import res/read-only.json, review the script, execute, and export the log.
+5. Import data/read-only.json, review the script, execute, and export the log.
 6. Disconnect and reconnect.
 
 ### Coding style
@@ -54,15 +54,34 @@ Follow [docs/CODING_STYLE.md](docs/CODING_STYLE.md). New browser-side containers
 
 ### Architecture
 
+The repository separates executable resources, standalone HTML tools and user data:
+
+```text
+VibeDiagnostics/
+├── index.html   Central diagnostic test bench
+├── res/         All JavaScript and CSS includes
+├── tools/       Standalone HTML tool pages
+├── data/        Sessions, equipment inventories, profiles and exported evidence
+├── docs/        Documentation
+└── tests/       Optional development tests
+```
+
+Use [data/](data/README.md) for user-owned diagnostic session JSON, equipment inventory JSON, SCPI profiles, PCB photographs, annotated images, waveform CSV and logs. Select this directory explicitly in the browser's open/save workflow. Downloads may initially go to the browser's configured download location; the application does not have unrestricted filesystem access. The data directory is not a startup dependency and is never automatically fetched. Local user data is excluded from Git by default; only the documentation and example profile are tracked.
+
+
 - res/USBTMC.js: interface discovery, bulk endpoints, USBTMC framing, EOM response assembly, timeout and disconnect handling.
 - res/SCPI.js: text commands, binary blocks, sequential scripts and logging.
 - res/InstrumentRegistry.js: USBTMC discovery filters, identity parsing and driver registration/selection.
 - res/Rigol_DS1000Z.js: Rigol-specific commands, capabilities, screenshot validation and waveform calibration.
 - res/Waveform.js: manufacturer-independent numerical waveform statistics, Canvas rendering and CSV export.
 - res/LiveRefresh.js: client-side screenshot refresh scheduling.
-- res/Studio.js: user interface, file import and export.
+- res/Studio.js: oscilloscope console UI, file import and export.
+- res/TestBench.js: central diagnostic protocol and PCB mapping UI.
+- res/DiagnosticData.js: session and equipment data models, local file import/export.
+- res/ToolManager.js and res/ComponentID.js: standalone equipment and component tools.
+- res/tools.css: shared diagnostic tool styling.
 - res/studio.css: application styling.
-- res/read-only.json: example measurement profile. Import never executes automatically.
+- data/read-only.json: example measurement profile. Import never executes automatically.
 
 JSON profiles accept a name, description, commands array, and optional measurements array. Each entry is one SCPI message; each query is read before continuing. Binary screenshots use a dedicated button. Manual waveform snapshots are supported; live native screenshots are supported, but no continuous numerical waveform acquisition or automatic capture flags yet. Commands can alter instrument state; inspect before running. The app does not set physical probe switches or establish electrical safety. Scope grounds are earth-referenced.
 
@@ -117,7 +136,7 @@ Studio uses a common instrument API rather than a manufacturer-specific driver d
 
 To add a driver, define a named plain constructor in a classic script, provide a registration function, include that file explicitly in index.html, and register it in Studio alongside the existing driver. No dynamic module loading or server is involved.
 
-The common driver contract is documented in [docs/INSTRUMENT_DRIVER.md](docs/INSTRUMENT_DRIVER.md). The default command script is now only *IDN?; the Rigol-specific example remains available as res/read-only.json and should only be used with compatible instruments. Screenshot downloads use manufacturer-neutral file names. The existing transport and exact PNG/BMP24 acquisition algorithms remain unchanged.
+The common driver contract is documented in [docs/INSTRUMENT_DRIVER.md](docs/INSTRUMENT_DRIVER.md). The default command script is now only *IDN?; the Rigol-specific example remains available as data/read-only.json and should only be used with compatible instruments. Screenshot downloads use manufacturer-neutral file names. The existing transport and exact PNG/BMP24 acquisition algorithms remain unchanged.
 
 ### Generic instrument configuration (v0.4.0)
 
