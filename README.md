@@ -27,7 +27,7 @@ No server needs to be started. No Python, Node.js, npm, or command-line tools ar
 
 ### Optional online edition
 
-[Launch Oscilloscope Studio on GitHub Pages](https://beyondmicrocontrol.github.io/Oscilloscope/).
+[Launch Oscilloscope Studio on GitHub Pages](https://beyondmicrocontrol.github.io/VibeDiagnostics/).
 
 GitHub Pages is an optional static distribution of the same client-side HTML, JavaScript and CSS. Its web server delivers the application files only; it does not communicate with the oscilloscope, execute SCPI commands, process measurements, or store captured data. USB communication and all application processing still take place locally in the user's browser.
 
