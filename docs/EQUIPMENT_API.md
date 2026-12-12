@@ -1,0 +1,14 @@
+# Equipment API — probe editor initial implementation
+
+Individual file: `{"schema":"vibediagnostics.equipment.v1","item":{...}}`. Inventory uses the existing `oscilloscope.inventory.v1` for legacy entries and `vibediagnostics.inventory.v2` when extended equipment is present. Both are readable. The canonical type is `category`; passive probes use `passive-probe`. Physical instances have distinct stable IDs. Import equipment validates before mutation, offers replace/copy on duplicate IDs and does not replace other entries. Export equipment exports the last saved item.
+
+See [PVP2350 example](../data/equipment/rigol-pvp2350.json). It is a manufacturer reference, not a physical verification. The supplied photo is linked in the notes only; upload actual overview and close-up images in the editor.
+
+- `configurationOptions`: axes with id, label, kind and (for enum) options of id, label, typed value, optional notes and imageIds. Standard passive probe axes: attenuation (positive numeric ratio), tip, groundAccessory, colourRing. Custom axes use custom_ prefix. Options describe actual capability, never automatic safety approval.
+- `configurations`: named presets with id, label, settings (axis ID to option ID), optional imageIds/notes. The initial UI edits enum options and presets (JSON).
+- `images`: id, label, view (overview/controls/connectors/accessory/configuration/other), embedded PNG/JPEG/WebP data URI. Max 40 images per item; 11M characters per image and 40MP decoded browser limit. `overviewImageId` selects preferred overview.
+- `annotations`: id, imageId, shape circle, x/y normalized centre, radius fraction of shorter intrinsic image side, unique numeric marker string per image, label, configurationOptionId, detailImageIds, zoom.padding 1–4 (default 1.5). Configuration-linked circles must be on overview images. Point and rectangle geometry are retained for unlinked annotations. Crop is square, derived from original pixels without overlay and clamped to image bounds. Saving a crop creates an independent image. Dedicated detail images can be replaced, cropped and rotated; overview with annotations requires removing annotations before destructive edits in this initial UI. No automatic visual focus in session yet.
+- `extensions`: optional namespaced inert metadata, preserved by import/export.
+- Existing sessions remain readable; the v2 inventory reader preserves the extended fields. Structured session setups, automated focus, complete shared PCB circle rendering/editor and v3 session schema are follow-up work. No commands are executed from equipment data.
+
+All image links are item-local IDs. Unknown ratings remain unknown. User verifies actual configuration and electrical safety before measurements. Save equipment commits the draft to memory; export equipment/inventory persists to disk. Inventory import replaces the full inventory after confirmation.
