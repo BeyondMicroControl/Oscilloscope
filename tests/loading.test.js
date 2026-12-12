@@ -27,18 +27,35 @@ test("classic scripts are explicitly loaded in dependency order", function()
 test("test bench and standalone tools load classic local resources", function()
 {
     const root = path.join(__dirname,"..");
-    for (const page of ["index.html","tools/ToolManager.html","tools/ComponentID.html","tools/Oscilloscope.html"])
+    for (const page of ["index.html","tools/ToolManager.html","tools/ComponentID.html","tools/Oscilloscope.html","tools/PCBMap.html"])
     {
         const filename = path.join(root,page);
         const html = fs.readFileSync(filename,"utf8");
         const scripts = Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g),m => m[1]);
-        assert.ok(scripts.length);
+        if (page !== "tools/PCBMap.html")assert.ok(scripts.length);
+        const styles = Array.from(html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g),m => m[1]);
+        assert.ok(styles.length);
+        for (const style of styles)
+        {
+            assert.equal(path.dirname(path.resolve(path.dirname(filename),style)),path.join(root,"res"));
+            assert.ok(fs.existsSync(path.resolve(path.dirname(filename),style)));
+        }
         for (const script of scripts)
         {
             assert.doesNotMatch(script,/^(?:https?:|\/\/)/);
+            assert.equal(path.dirname(path.resolve(path.dirname(filename),script)),path.join(root,"res"));
             const code = fs.readFileSync(path.join(path.dirname(filename),script),"utf8");
             new vm.Script(code,{filename:script});
             assert.doesNotMatch(code,/\bimport\s*\(/);
         }
     }
+});
+
+
+test("example profile resides in data, not res", function()
+{
+    const root = path.join(__dirname,"..");
+    const profile = JSON.parse(fs.readFileSync(path.join(root,"data","read-only.json"),"utf8"));
+    assert.ok(Array.isArray(profile.commands));
+    assert.equal(fs.existsSync(path.join(root,"res","read-only.json")),false);
 });

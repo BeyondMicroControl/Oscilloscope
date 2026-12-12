@@ -22,6 +22,8 @@ An interactive PCB map and protocol editor are available as an early foundation 
 
 One photo per session with normalized point coordinates, ordered measurement steps, multiple equipment/probe bindings per step, manual expected/observed results, saved inventory snapshots, session JSON export/import, annotated PNG and structured text report. Text-only connections permit diagnosis before a photo is available. Equipment records include user-entered specifications and source references; reference templates are not a safety certification. A URI can stage one protocol step or a scope script. No automatic hardware execution, cross-tab result transfer, multiple photo views, automatic component recognition, persistent browser database, or AI service calls yet.
 
+Local session and equipment files belong in data/ alongside exported evidence. This is a user-managed directory, not an automatically loaded runtime dependency. See [data directory guidance](../data/README.md).
+
 ## Next steps
 
 Provide a typed measurement request and evidence model spanning manual and SCPI tools, attach scope captures/CSV to stable step IDs, then integrate equipment capability and safety validation. Keep all runtime code client-side and classic script loaded. Keep a user-controlled file workflow even when optional AI connectivity is added.

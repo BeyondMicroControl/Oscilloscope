@@ -6,19 +6,29 @@ Based on the [RetroAppleJS coding style guide](https://github.com/RetroAppleJS/R
 
 ## 1. File Loading
 
-All first-party JavaScript and CSS required by the **application and built-in UI** must be declared explicitly as static `<script src="...">` and `<link rel="stylesheet" href="...">` includes in `index.html`. This includes code and styles for optional built-in features: an optional UI may be initialized on demand, but its application files are still included statically.
+All first-party JavaScript and CSS required by the **application and built-in UI** must be declared explicitly as static `<script src="...">` and `<link rel="stylesheet" href="...">` includes in the relevant HTML entry point (`index.html` or a page under `tools/`). This includes code and styles for optional built-in features: an optional UI may be initialized on demand, but its application files are still included statically.
 
 **Do not dynamically load any integral project code or styles.** In particular, do not create script or stylesheet elements at runtime, use dynamic `import()`, or retrieve bundled JavaScript/CSS through `fetch()` or XHR. A built-in module must not load other built-in modules or styles behind the scenes. Use classic scripts, not ES modules (`type="module"`, static `import`, or `export`), so the application can be opened directly from the local filesystem without an HTTP server.
 
 ```html
-<link rel="stylesheet" href="css/studio.css">
-<script src="js/USBTMC.js"></script>
-<script src="js/SCPI.js"></script>
+<link rel="stylesheet" href="res/studio.css">
+<script src="res/USBTMC.js"></script>
+<script src="res/SCPI.js"></script>
 ```
 
-The loading order in `index.html` must reflect dependencies between modules. Avoid hidden dependencies on files loaded indirectly by another module. Default simulation data and JSON-like datasets belonging to a container must be declared inline inside that container, not retrieved using `fetch()` from a required external JSON file. Other built-in configuration may reside in explicitly loaded static JavaScript. An optional in-memory seed or user-initiated import may be supported, but must not be a required dependency. Standalone `file://` operation is a primary requirement; WebUSB permission remains subject to browser policy.
+The loading order in each HTML entry point must reflect dependencies between modules. Avoid hidden dependencies on files loaded indirectly by another module. Default simulation data and JSON-like datasets belonging to a container must be declared inline inside that container, not retrieved using `fetch()` from a required external JSON file. Other built-in configuration may reside in explicitly loaded static JavaScript. An optional in-memory seed or user-initiated import may be supported, but must not be a required dependency. Standalone `file://` operation is a primary requirement; WebUSB permission remains subject to browser policy.
 
-**User-loaded code is a separate, ephemeral mechanism.** Users may upload their own measurement profiles or command scripts through dedicated user-facing tools. Such user-supplied content is runtime input, not part of the application's integral codebase: do not add it to `index.html`, bundle it into the application distribution, or treat its execution as an exception permitting the dynamic loading of built-in project modules. 
+**User-loaded code is a separate, ephemeral mechanism.** Users may upload their own measurement profiles or command scripts through dedicated user-facing tools. Such user-supplied content is runtime input, not part of the application's integral codebase: do not add it as a script include, bundle private user data into the application distribution, or treat its execution as an exception permitting the dynamic loading of built-in project modules. 
+
+
+### 1.1. Directory organization
+
+- res/ contains all first-party JavaScript and CSS includes. The main page uses res/... paths; standalone pages under tools/ use ../res/... paths.
+- tools/ contains standalone HTML entry points, not their JavaScript or CSS.
+- data/ contains user-managed session JSON, equipment inventories, measurement profiles and exported evidence. Checked-in examples may be stored here, but private files must remain untracked by default.
+- docs/ and tests/ contain documentation and optional development tests.
+
+User data is imported through explicit file selection and exported through browser-native downloads. Do not make a data file a required runtime include, automatically fetch local data, or assume unrestricted local filesystem access. Built-in defaults and reference templates remain inline in their owning JavaScript containers.
 
 ---
 
@@ -313,7 +323,7 @@ Apply the constructor and formatting conventions to new and actively modified co
 - [ ] Allman braces for multiline executable blocks; compact simple functions where helpful.
 - [ ] Short scalar arrays compact; nested data structures readable.
 - [ ] No unnecessary wrappers, factories, prototype forwarding or browser module exports.
-- [ ] All built-in scripts and styles loaded explicitly in `index.html`.
+- [ ] All built-in scripts and styles loaded explicitly from `res/` by their HTML entry points.
 - [ ] Public API compatible with existing callers; separate instances and relevant instrument operations tested.
 - [ ] Browser demo works from `file://`, subject to browser WebUSB policy.
 
