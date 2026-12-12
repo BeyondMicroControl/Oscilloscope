@@ -2,521 +2,478 @@
 
 function TestBench()
 {
-    const oSession = new PCBSession();
+    const oSession = new DiagnosticSession();
     const oFiles = new DiagnosticFiles();
-    const oURL = new StudioURL();
     const $ = id => document.getElementById(id);
-    const roles = ["CH1","CH2","EXT trigger input","AUX / trigger output","DMM","Logic analyser","Generator","Power supply","Other"];
-    const stepFields = ["objective","powerState","expected","safety","observed","script","scopeChannel","scopeInterval"];
-    let pointId = null, stepId = null, photoVersion = 0;
-    let dirty = false;
+    let stepIndex = 0, finding = null, fileHandle = null, fileName = "diagnostic-session.json";
+    let dirty = false, busy = false, draftDirty = false;
+    const inputs = new Map();
 
     function status(message) { $("status").textContent = message; }
+    function step() { return oSession.document.steps[stepIndex]; }
 
-    async function decodedPhoto(data)
+    function element(tag,text,parent,className)
     {
-        const image = new Image();
-        image.src = data;
-        await image.decode();
-        if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth*image.naturalHeight > 40000000)
+        const node = document.createElement(tag);
+        if (text !== null)node.textContent = text;
+        if (className)node.className = className;
+        parent.appendChild(node);
+        return node;
+    }
+
+    function updateButtons()
+    {
+        $("workspace").inert = busy;
+        $("openSession").disabled = busy;
+        $("saveSession").disabled = busy || !oSession.document;
+        $("saveCopy").disabled = busy || !oSession.document;
+        $("recordNext").disabled = busy;
+        $("attach").disabled = busy;
+        $("previous").disabled = busy || stepIndex === 0;
+        $("next").disabled = busy || !oSession.document || stepIndex >= oSession.document.steps.length-1;
+        $("stepSelect").disabled = busy;
+        $("recordNext").textContent = oSession.document && stepIndex === oSession.document.steps.length-1 ? "Record findings" : "Record findings & next";
+    }
+
+    function markChanged()
+    {
+        dirty = true;
+        draftDirty = true;
+    }
+
+    function updateProgress()
+    {
+        const doc = oSession.document;
+        const completed = doc.findings.filter(item => item.status !== "planned").length;
+        $("progress").textContent = "Step "+(stepIndex+1)+" of "+doc.steps.length+" · "+completed+" recorded";
+        $("stepSelect").replaceChildren();
+        for (const item of doc.steps)
         {
-            throw new Error("Unsupported photo dimensions (maximum 40 megapixels)");
+            const result = doc.findings.find(entry => entry.stepId === item.id);
+            const option = element("option",item.title+" — "+(result?.status || "planned"),$("stepSelect"));
+            option.value = item.id;
         }
-        return image;
+        $("stepSelect").value = step().id;
+        updateButtons();
     }
 
-    function syncHeader()
+    function renderImages()
     {
-        oSession.title = $("title").value;
-        oSession.side = $("side").value;
-    }
-
-    function listButton(parent,label,selected,action)
-    {
-        const button = document.createElement("button");
-        button.textContent = label;
-        button.setAttribute("aria-pressed",String(selected));
-        button.onclick = action;
-        parent.appendChild(button);
-        return button;
-    }
-
-    function renderPoints()
-    {
-        $("markers").replaceChildren();
-        $("pointList").replaceChildren();
-        const step = oSession.steps.find(item => item.id === stepId);
-        for (const point of oSession.points)
+        const doc = oSession.document;
+        const selected = $("imageSelect").value;
+        const referenced = new Set(step().imageIds);
+        for (const connection of step().connections)
         {
-            const marker = listButton($("markers"),point.id,pointId === point.id,() => selectPoint(point));
-            marker.className = "board-marker";
-            marker.style.left = 100*point.x+"%";
-            marker.style.top = 100*point.y+"%";
-            marker.title = point.label;
-            marker.setAttribute("aria-label",point.id+" "+point.label);
-            if (step?.bindings.some(binding => binding.pointId === point.id || binding.referenceId === point.id))
+            for (const pointId of [connection.pointId,connection.referenceId])
             {
-                marker.classList.add("active-point");
+                const point = doc.annotations.find(item => item.id === pointId);
+                if (point)referenced.add(point.imageId);
             }
-            listButton($("pointList"),point.id+" — "+point.label,pointId === point.id,() => selectPoint(point));
         }
+        $("imageSelect").replaceChildren();
+        const ordered = [...doc.images.filter(image => referenced.has(image.id)),...doc.images.filter(image => !referenced.has(image.id))];
+        for (const image of ordered)
+        {
+            const option = element("option",(referenced.has(image.id) ? "Step: " : "")+image.label,$("imageSelect"));
+            option.value = image.id;
+        }
+        $("imageSelect").value = referenced.has(selected) ? selected : ordered[0]?.id || "";
+        $("imageSelect").hidden = !ordered.length;
+        renderPhoto();
     }
 
     function renderPhoto()
     {
-        const hasPhoto = Boolean(oSession.photo);
-        $("board").hidden = !hasPhoto;
-        $("placeholder").hidden = hasPhoto;
-        $("annotated").disabled = !hasPhoto;
-        if (hasPhoto)$("photo").src = oSession.photo;
-        else $("photo").removeAttribute("src");
-        renderPoints();
-    }
-
-    function selectPoint(point)
-    {
-        pointId = point?.id || null;
-        $("pointLabel").value = point?.label || "";
-        $("pointKind").value = point?.kind || "test point";
-        $("pointNotes").value = point?.notes || "";
-        $("savePoint").disabled = !point;
-        $("removePoint").disabled = !point;
-        renderPoints();
-    }
-
-    function choices(container,label,values,selected)
-    {
-        const wrapper = document.createElement("label");
-        wrapper.textContent = label;
-        const select = document.createElement("select");
-        for (const [value,name] of values)
+        const doc = oSession.document;
+        const image = doc.images.find(item => item.id === $("imageSelect").value);
+        $("board").hidden = !image;
+        $("placeholder").hidden = Boolean(image);
+        $("markers").replaceChildren();
+        $("pointList").replaceChildren();
+        $("imageNotes").textContent = image ? image.view+" · "+image.kind : "";
+        if (!image)
         {
-            const option = document.createElement("option");
-            option.value = value;
-            option.textContent = name;
-            select.appendChild(option);
-        }
-        select.value = selected ?? values[0]?.[0] ?? "";
-        wrapper.appendChild(select);
-        container.appendChild(wrapper);
-        return select;
-    }
-
-    function field(container,label,value)
-    {
-        const wrapper = document.createElement("label");
-        wrapper.textContent = label;
-        const input = document.createElement("input");
-        input.maxLength = 4000;
-        input.value = value || "";
-        wrapper.appendChild(input);
-        container.appendChild(wrapper);
-        return input;
-    }
-
-    function addBinding(binding = {})
-    {
-        if ($("bindings").children.length >= 12)
-        {
-            status("A step can have at most 12 connections.");
+            $("photo").removeAttribute("src");
             return;
         }
-        const row = document.createElement("div");
-        row.className = "binding";
-        const grid = document.createElement("div");
-        grid.className = "tool-fields";
-        row.appendChild(grid);
-        const pointOptions = [["","Text location / unspecified"],...oSession.points.map(point => [point.id,point.id+" — "+point.label])];
-        const toolOptions = [["","Not specified"],...oSession.inventory.items.map(item => [item.id,item.label+" ("+item.id+")"])];
-        const role = choices(grid,"Port / instrument function",roles.map(value => [value,value]),binding.role);
-        const point = choices(grid,"Signal / tip point",pointOptions,binding.pointId);
-        const reference = choices(grid,"Reference / return point",pointOptions,binding.referenceId);
-        const location = field(grid,"Signal location in words",binding.location);
-        const referenceLocation = field(grid,"Reference location in words",binding.referenceLocation);
-        const tool = choices(grid,"Equipment",toolOptions,binding.toolId);
-        const accessory = choices(grid,"Probe / accessory",toolOptions,binding.accessoryId);
-        const setup = field(grid,"Setup / range / attenuation",binding.setup);
-        const details = document.createElement("p");
-        details.className = "hint";
-        row.appendChild(details);
-        function showEquipment()
+        $("photo").src = image.data;
+        $("photo").alt = image.label;
+        const active = new Set(step().connections.flatMap(connection => [connection.pointId,connection.referenceId]));
+        for (const annotation of doc.annotations.filter(item => item.imageId === image.id))
         {
-            details.textContent = [tool.value,accessory.value].filter(Boolean).map(id =>
+            const related = active.has(annotation.id);
+            const marker = element("div",annotation.id,$("markers"),annotation.shape === "rect" ? "board-region" : "board-marker");
+            marker.style.left = 100*annotation.x+"%";
+            marker.style.top = 100*annotation.y+"%";
+            marker.title = annotation.label;
+            if (annotation.shape === "rect")
             {
-                const item = oSession.inventory.items.find(entry => entry.id === id);
-                if (!item)return "";
-                return item.label+" — "+Object.entries(item.specifications).map(([key,value]) => key+": "+(value || "unknown")).join("; ");
-            }).join(" | ");
+                marker.style.width = 100*annotation.width+"%";
+                marker.style.height = 100*annotation.height+"%";
+            }
+            if (related)marker.classList.add("active-point");
+            element("p",(related ? "► " : "")+annotation.id+" — "+annotation.label+
+                (annotation.notes ? " · "+annotation.notes : ""),$("pointList"),related ? "active-annotation" : "hint");
         }
-        tool.onchange = showEquipment;
-        accessory.onchange = showEquipment;
-        showEquipment();
-        const remove = document.createElement("button");
-        remove.className = "secondary";
-        remove.textContent = "Remove connection";
-        remove.onclick = () => { row.remove(); dirty = true; };
-        row.appendChild(remove);
-        row.readBinding = () => ({
-            role:role.value,pointId:point.value,referenceId:reference.value,
-            location:location.value,referenceLocation:referenceLocation.value,
-            toolId:tool.value,accessoryId:accessory.value,setup:setup.value
-        });
-        $("bindings").appendChild(row);
+        $("markers").hidden = !$("overlay").checked;
     }
 
-    function draftBindings()
+    function renderEquipment()
     {
-        return Array.from($("bindings").children,row => row.readBinding());
-    }
-
-    function refreshBindings()
-    {
-        const draft = draftBindings();
-        $("bindings").replaceChildren();
-        for (const binding of draft)addBinding(binding);
-    }
-
-    function renderSteps()
-    {
-        $("stepList").replaceChildren();
-        const index = oSession.steps.findIndex(step => step.id === stepId);
-        const measured = oSession.steps.filter(step => step.status === "measured").length;
-        $("progress").textContent = measured+" / "+oSession.steps.length+" measured"+(index >= 0 ? " · Selected "+(index+1) : "");
-        for (const step of oSession.steps)
+        const doc = oSession.document;
+        const current = step();
+        const ids = new Set([...current.equipmentIds,...current.connections.flatMap(connection => [connection.toolId,connection.accessoryId]).filter(Boolean)]);
+        $("equipment").replaceChildren();
+        $("connections").replaceChildren();
+        function toolName(id)
         {
-            listButton($("stepList"),step.id+" — "+step.title+" · "+step.status,
-                stepId === step.id,() => navigate(step));
+            return doc.equipment.items.find(item => item.id === id)?.label || "Not specified";
         }
-        $("previous").disabled = index <= 0;
-        $("next").disabled = index < 0 || index >= oSession.steps.length-1;
-        $("moveUp").disabled = index <= 0;
-        $("moveDown").disabled = index < 0 || index >= oSession.steps.length-1;
-        renderPoints();
+        function pointName(id)
+        {
+            const point = doc.annotations.find(item => item.id === id);
+            return point ? point.id+" — "+point.label : "";
+        }
+        if (!ids.size)element("p","No equipment assigned.",$("equipment"),"hint");
+        for (const id of ids)
+        {
+            const item = doc.equipment.items.find(entry => entry.id === id);
+            const details = element("details",null,$("equipment"));
+            element("summary",item.label+" ("+item.id+")",details);
+            element("p",Object.entries(item.specifications || {}).map(([key,value]) => key+": "+(value || "unknown")).join("; "),details,"hint");
+            if (item.notes)element("p",item.notes,details,"hint");
+        }
+        for (const connection of current.connections)
+        {
+            const card = element("div",null,$("connections"),"binding");
+            element("strong",connection.role+" · "+toolName(connection.toolId),card);
+            element("p","Signal: "+[pointName(connection.pointId),connection.location].filter(Boolean).join(" · "),card);
+            element("p","Reference: "+([pointName(connection.referenceId),connection.referenceLocation].filter(Boolean).join(" · ") || "Not specified — verify"),card);
+            if (connection.accessoryId)element("p","Accessory: "+toolName(connection.accessoryId),card);
+            if (connection.setup)element("p",connection.setup,card,"story-text");
+        }
     }
 
-    function selectStep(step)
+    function renderEvidence()
     {
-        stepId = step?.id || null;
-        $("stepTitle").value = step?.title || "";
-        $("stepStatus").value = step?.status || "planned";
-        for (const key of stepFields)
+        $("evidence").replaceChildren();
+        for (const item of finding.evidence)
         {
-            $(key).value = step?.[key] ?? (key === "scopeChannel" ? "1" : key === "scopeInterval" ? "1000" : "");
+            const row = element("div",null,$("evidence"),"evidence-row");
+            element("span",item.name,row);
+            const link = element("a","Download",row);
+            link.href = item.data;
+            link.download = item.name;
+            const remove = element("button","Remove",row,"secondary");
+            remove.onclick = () =>
+            {
+                if (busy)return;
+                finding.evidence = finding.evidence.filter(entry => entry.id !== item.id);
+                markChanged();
+                renderEvidence();
+            };
         }
-        $("bindings").replaceChildren();
-        for (const binding of step?.bindings || [])addBinding(binding);
-        $("removeStep").disabled = !step;
-        $("uri").value = "";
+    }
+
+    function renderStep()
+    {
+        const current = step();
+        finding = oSession.getFinding(current.id);
+        draftDirty = false;
+        $("stepTitle").textContent = current.title;
+        $("objective").textContent = current.objective;
+        $("powerState").textContent = "Power state: "+(current.powerState || "Not specified — verify");
+        $("safety").textContent = current.safety;
+        $("expected").textContent = current.expected;
+        $("notes").value = finding.notes;
+        $("findingStatus").value = finding.status;
+        $("scopePanel").hidden = !current.scope;
+        $("scopeScript").textContent = current.scope?.script || "";
+        $("actions").replaceChildren();
+        for (const action of current.actions)
+        {
+            const label = element("label",null,$("actions"),"inline-check");
+            const input = element("input",null,label);
+            input.type = "checkbox";
+            input.checked = finding.completedActions.includes(action.id);
+            element("span",action.text,label);
+            input.onchange = () =>
+            {
+                finding.completedActions = finding.completedActions.filter(value => value !== action.id);
+                if (input.checked)finding.completedActions.push(action.id);
+                markChanged();
+            };
+        }
+        $("measurements").replaceChildren();
+        inputs.clear();
+        for (const measurement of current.measurements)
+        {
+            const wrapper = element("div",null,$("measurements"),"measurement-field");
+            const label = element("label",measurement.label+(measurement.unit ? " ("+measurement.unit+")" : ""),wrapper);
+            const input = element("input",null,label);
+            input.type = measurement.type === "number" ? "number" : "text";
+            if (measurement.type === "number")input.step = "any";
+            else input.maxLength = 4000;
+            const reading = finding.readings.find(item => item.measurementId === measurement.id);
+            input.value = reading?.value ?? "";
+            input.oninput = markChanged;
+            if (measurement.expected)element("p","Expected: "+measurement.expected,wrapper,"hint");
+            inputs.set(measurement.id,input);
+        }
+        if (!current.measurements.length)element("p","Record observations in the findings field.",$("measurements"),"hint");
+        renderEquipment();
+        renderImages();
+        renderEvidence();
+        updateProgress();
+    }
+
+    function commitFinding()
+    {
+        if (!oSession.document || !draftDirty)return;
+        const current = step();
+        const readings = [];
+        for (const measurement of current.measurements)
+        {
+            const input = inputs.get(measurement.id);
+            if (input.validity?.badInput)throw new Error("Invalid number: "+measurement.label);
+            if (input.value.trim() === "")continue;
+            const value = measurement.type === "number" ? Number(input.value) : input.value;
+            const previous = finding.readings.find(item => item.measurementId === measurement.id);
+            readings.push({...previous,measurementId:measurement.id,value});
+        }
+        const candidate = {...finding,status:$("findingStatus").value,notes:$("notes").value,readings};
+        oSession.saveFinding(candidate);
+        finding = oSession.getFinding(current.id);
+        draftDirty = false;
+    }
+
+    function navigate(index)
+    {
+        if (busy || index < 0 || index >= oSession.document.steps.length)return;
+        try
+        {
+            commitFinding();
+            stepIndex = index;
+            renderStep();
+        }
+        catch (error) { status(error.message); }
+    }
+
+    async function loadFile(file,handle = null)
+    {
+        if (!file || file.size > 64000000)throw new Error("Select a session JSON under 64 MB");
+        const oCandidate = new DiagnosticSession();
+        oCandidate.replace(JSON.parse(await file.text()));
+        for (const image of oCandidate.document.images)
+        {
+            const decoded = new Image();
+            decoded.src = image.data;
+            await decoded.decode();
+            if (!decoded.naturalWidth || !decoded.naturalHeight || decoded.naturalWidth*decoded.naturalHeight > 40000000)
+            {
+                throw new Error("Invalid or oversized PCB image: "+image.label);
+            }
+        }
+        oSession.replace(oCandidate.export());
+        fileHandle = handle;
+        fileName = file.name;
         dirty = false;
-        renderSteps();
+        showSession();
+        status("Session loaded. Follow the storyboard and record actual findings.");
     }
 
-    function navigate(step)
+    function showSession()
     {
-        if (!dirty || confirm("Discard unsaved measurement edits?"))selectStep(step);
+        const firstPending = oSession.document.steps.findIndex(item =>
+            !oSession.document.findings.some(result => result.stepId === item.id && result.status !== "planned"));
+        stepIndex = firstPending < 0 ? 0 : firstPending;
+        $("sessionTitle").textContent = oSession.document.title;
+        $("briefing").textContent = oSession.document.briefing;
+        $("workspace").hidden = false;
+        renderStep();
     }
 
-    function inventoryStatus()
+    $("openSession").onclick = async() =>
     {
-        $("inventoryStatus").textContent = oSession.inventory.items.length+" equipment items available for measurement steps.";
-    }
-
-    function saveStep()
-    {
-        const id = stepId || diagnosticId("M",oSession.steps);
-        const entry = {id,title:$("stepTitle").value,status:$("stepStatus").value,bindings:draftBindings()};
-        for (const key of stepFields)entry[key] = $(key).value;
-        const oCandidate = new PCBSession();
-        oCandidate.photo = oSession.photo;
-        oCandidate.points = oSession.points;
-        oCandidate.inventory = oSession.inventory;
-        const saved = oCandidate.addStep(entry);
-        const index = oSession.steps.findIndex(step => step.id === id);
-        if (index >= 0)oSession.steps[index] = saved;
-        else oSession.steps.push(saved);
-        selectStep(saved);
-        status("Step saved. Verify physical connections before performing measurements.");
-        return saved;
-    }
-
-    function move(delta,reorder)
-    {
-        const index = oSession.steps.findIndex(step => step.id === stepId);
-        const target = index+delta;
-        if (index < 0 || target < 0 || target >= oSession.steps.length)return;
-        if (reorder)
+        if (dirty && !confirm("Open another session without saving current findings?"))return;
+        if (typeof window.showOpenFilePicker !== "function")
         {
-            [oSession.steps[index],oSession.steps[target]] = [oSession.steps[target],oSession.steps[index]];
-            renderSteps();
+            $("sessionFile").click();
+            return;
         }
-        else navigate(oSession.steps[target]);
+        busy = true;
+        updateButtons();
+        try
+        {
+            const [handle] = await window.showOpenFilePicker({multiple:false,types:[{description:"Diagnostic session",accept:{"application/json":[".json"]}}]});
+            await loadFile(await handle.getFile(),handle);
+        }
+        catch (error)
+        {
+            if (error.name === "SecurityError" || error.name === "NotSupportedError")
+            {
+                $("sessionFile").click();
+            }
+            else if (error.name !== "AbortError")status(error.message);
+        }
+        finally { busy = false; updateButtons(); }
+    };
+
+    $("sessionFile").onchange = async() =>
+    {
+        busy = true;
+        updateButtons();
+        try { await loadFile($("sessionFile").files[0]); }
+        catch (error) { status(error.message); }
+        finally { $("sessionFile").value = ""; busy = false; updateButtons(); }
+    };
+
+    async function save(copy)
+    {
+        if (busy || !oSession.document)return;
+        busy = true;
+        updateButtons();
+        try
+        {
+            commitFinding();
+            const content = JSON.stringify(oSession.export(),null,2);
+            if (new Blob([content]).size > 64000000)throw new Error("Export exceeds 64 MB");
+            if (!copy && fileHandle)
+            {
+                const writable = await fileHandle.createWritable();
+                try
+                {
+                    await writable.write(content);
+                    await writable.close();
+                }
+                catch (error)
+                {
+                    await writable.abort().catch(() => {});
+                    throw error;
+                }
+                dirty = false;
+                status("Updated the original session file.");
+            }
+            else
+            {
+                oFiles.download(fileName,content);
+                status("Session download requested. Save it in data/ and replace the old copy if desired.");
+                // A download cannot confirm that a file has been persisted.
+            }
+            updateProgress();
+        }
+        catch (error) { status(error.message+" — use Download copy if direct writing is unavailable."); }
+        finally { busy = false; updateButtons(); }
     }
 
-    $("newStep").onclick = () => navigate(null);
-    $("previous").onclick = () => move(-1,false);
-    $("next").onclick = () => move(1,false);
-    $("moveUp").onclick = () => move(-1,true);
-    $("moveDown").onclick = () => move(1,true);
-    $("addBinding").onclick = () => { addBinding(); dirty = true; };
-    for (const key of ["stepTitle","stepStatus",...stepFields])$(key).oninput = () => { dirty = true; };
-    $("bindings").oninput = () => { dirty = true; };
-    $("saveStep").onclick = () =>
+    $("saveSession").onclick = () => save(false);
+    $("saveCopy").onclick = () => save(true);
+    $("previous").onclick = () => navigate(stepIndex-1);
+    $("next").onclick = () => navigate(stepIndex+1);
+    $("stepSelect").onchange = () => navigate(oSession.document.steps.findIndex(item => item.id === $("stepSelect").value));
+    $("notes").oninput = markChanged;
+    $("findingStatus").onchange = markChanged;
+    $("recordNext").onclick = () =>
     {
-        try { saveStep(); }
+        try
+        {
+            commitFinding();
+            if (stepIndex < oSession.document.steps.length-1)navigate(stepIndex+1);
+            else { updateProgress(); status("End of storyboard. Save the session to return all findings to AI."); }
+        }
         catch (error) { status(error.message); }
     };
-    $("removeStep").onclick = () =>
-    {
-        if (stepId && confirm("Remove this measurement step?"))
-        {
-            oSession.steps = oSession.steps.filter(step => step.id !== stepId);
-            selectStep(null);
-            status("Step removed.");
-        }
-    };
-
-    function stageURI()
-    {
-        const step = saveStep();
-        oURL.uri = {};
-        oURL.addURI({name:step.title,step:step.id,script:step.script,channel:step.scopeChannel,interval:step.scopeInterval});
-        const query = oURL.getURI();
-        $("uri").value = new URL("index.html"+query,window.location.href).href;
-        return query;
-    }
-
+    $("imageSelect").onchange = renderPhoto;
+    $("overlay").onchange = () => { $("markers").hidden = !$("overlay").checked; };
     $("launchScope").onclick = () =>
     {
         try
         {
-            const query = stageURI();
-            window.open("tools/Oscilloscope.html"+query,"_blank","noopener");
-            status("Scope console opened with staged commands. Return here to record results.");
+            const current = step();
+            const oURL = new StudioURL();
+            oURL.addURI({name:current.title.slice(0,120),step:current.id,script:current.scope.script,
+                channel:current.scope.channel,interval:current.scope.interval});
+            window.open("tools/Oscilloscope.html"+oURL.getURI(),"_blank","noopener");
+            status("Scope script staged for review. Attach its exported evidence to this step.");
         }
         catch (error) { status(error.message); }
     };
-    $("copyURI").onclick = async() =>
+    $("attach").onclick = () => $("evidenceFile").click();
+    $("evidenceFile").onchange = async() =>
     {
+        const file = $("evidenceFile").files[0];
+        if (!file)return;
+        busy = true;
+        updateButtons();
         try
         {
-            stageURI();
-            await navigator.clipboard.writeText($("uri").value);
-            status("Step URI copied. It contains the staged script, not the photo or equipment inventory.");
-        }
-        catch (error)
-        {
-            $("uri").focus();
-            $("uri").select();
-            status("Copy the URI manually if generated. "+error.message);
-        }
-    };
-
-    $("openPhoto").onclick = () => $("photoFile").click();
-    $("photoFile").onchange = async() =>
-    {
-        const version = ++photoVersion;
-        try
-        {
-            if (oSession.points.length && !confirm("Replace photograph and clear its point mappings? Text locations and measurement results will remain."))return;
-            const data = await oFiles.readPhoto($("photoFile").files[0]);
-            await decodedPhoto(data);
-            if (version !== photoVersion)return;
-            if (oSession.points.length)
+            if (file.size > 8000000)throw new Error("Evidence must be under 8 MB");
+            const types = {png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",csv:"text/csv",txt:"text/plain",json:"application/json",bin:"application/octet-stream"};
+            const extension = file.name.split(".").at(-1).toLowerCase();
+            const type = types[extension];
+            if (!type)throw new Error("Unsupported evidence file");
+            const data = await new Promise((resolve,reject) =>
             {
-                for (const step of oSession.steps)
-                {
-                    for (const binding of step.bindings)
-                    {
-                        const point = oSession.points.find(p => p.id === binding.pointId);
-                        const reference = oSession.points.find(p => p.id === binding.referenceId);
-                        if (point)binding.location = [binding.location,point.id+" "+point.label+" (previous photo; verify)"].filter(Boolean).join("; ");
-                        if (reference)binding.referenceLocation = [binding.referenceLocation,reference.id+" "+reference.label+" (previous photo; verify)"].filter(Boolean).join("; ");
-                        binding.pointId = "";
-                        binding.referenceId = "";
-                    }
-                }
-            }
-            oSession.setPhoto(data);
-            oSession.points = [];
-            selectPoint(null);
-            selectStep(oSession.steps.find(step => step.id === stepId));
-            renderPhoto();
-            status("Photo loaded. Click a component or test location.");
-        }
-        catch (error) { status(error.message); }
-        finally { $("photoFile").value = ""; }
-    };
-    $("photo").onclick = event =>
-    {
-        const rect = $("photo").getBoundingClientRect();
-        if (!rect.width || !rect.height)return;
-        try
-        {
-            const id = diagnosticId("P",oSession.points);
-            const point = oSession.addPoint({
-                id,x:(event.clientX-rect.left)/rect.width,y:(event.clientY-rect.top)/rect.height,
-                label:id,kind:"test point",notes:""
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(new Error("Cannot read evidence"));
+                reader.readAsDataURL(new Blob([file],{type}));
             });
-            selectPoint(point);
-            refreshBindings();
-            status("Point "+id+" added. Verify and label it.");
-        }
-        catch (error) { status(error.message); }
-    };
-    $("savePoint").onclick = () =>
-    {
-        const point = oSession.points.find(entry => entry.id === pointId);
-        if (!point || !$("pointLabel").value.trim() || $("pointNotes").value.length > 4000)
-        {
-            status("Select a point, enter a label, and keep notes under 4000 characters.");
-            return;
-        }
-        point.label = $("pointLabel").value;
-        point.kind = $("pointKind").value;
-        point.notes = $("pointNotes").value;
-        selectPoint(point);
-        refreshBindings();
-        status("Point saved.");
-    };
-    $("removePoint").onclick = () =>
-    {
-        if (oSession.steps.some(step => step.bindings.some(binding => binding.pointId === pointId || binding.referenceId === pointId)) ||
-            draftBindings().some(binding => binding.pointId === pointId || binding.referenceId === pointId))
-        {
-            status("Remove references from measurement steps before deleting this point.");
-            return;
-        }
-        if (pointId && confirm("Delete this point?"))
-        {
-            oSession.points = oSession.points.filter(point => point.id !== pointId);
-            selectPoint(null);
-            refreshBindings();
-            status("Point removed.");
-        }
-    };
-    $("openInventory").onclick = () => $("inventoryFile").click();
-    $("inventoryFile").onchange = async() =>
-    {
-        try
-        {
-            const oCandidate = new ToolInventory();
-            oCandidate.replace(await oFiles.readJSON($("inventoryFile").files[0]));
-            if (oSession.steps.length && !confirm("Replace equipment snapshot? Verify assignments afterward."))return;
-            const referenced = [...oSession.steps.flatMap(step => step.bindings),...draftBindings()];
-            if (referenced.some(binding => [binding.toolId,binding.accessoryId].some(id => id && !oCandidate.items.some(item => item.id === id))))
+            if (type.startsWith("image/"))
             {
-                throw new Error("New inventory is missing an equipment ID referenced by a step");
+                const image = new Image();
+                image.src = data;
+                await image.decode();
+                if (image.naturalWidth*image.naturalHeight > 40000000)throw new Error("Evidence image too large");
             }
-            oSession.inventory = oCandidate;
-            refreshBindings();
-            inventoryStatus();
-            status("Equipment snapshot imported. Review assignments and specifications.");
+            commitFinding();
+            const candidate = {...finding,evidence:[...finding.evidence,{id:diagnosticId("E",finding.evidence),name:file.name,data,addedAt:new Date().toISOString()}]};
+            oSession.saveFinding(candidate);
+            finding = oSession.getFinding(step().id);
+            dirty = true;
+            renderEvidence();
+            status("Evidence attached to this step. Save the session to persist it.");
         }
         catch (error) { status(error.message); }
-        finally { $("inventoryFile").value = ""; }
+        finally { $("evidenceFile").value = ""; busy = false; updateButtons(); }
     };
-    $("openSession").onclick = () => $("sessionFile").click();
-    $("sessionFile").onchange = async() =>
+    window.addEventListener("beforeunload",event =>
     {
-        const version = ++photoVersion;
-        try
+        if (dirty)
         {
-            if ((oSession.photo || oSession.steps.length || dirty) && !confirm("Replace current session? Export it first if needed."))return;
-            const oCandidate = new PCBSession();
-            oCandidate.replace(await oFiles.readJSON($("sessionFile").files[0]));
-            if (oCandidate.photo)await decodedPhoto(oCandidate.photo);
-            if (version !== photoVersion)return;
-            oSession.replace(oCandidate.export());
-            $("title").value = oSession.title;
-            $("side").value = oSession.side;
-            selectPoint(null);
-            selectStep(oSession.steps[0]);
-            renderPhoto();
-            inventoryStatus();
-            status("Session restored.");
+            event.preventDefault();
+            event.returnValue = "";
         }
-        catch (error) { status(error.message); }
-        finally { $("sessionFile").value = ""; }
-    };
-    $("saveSession").onclick = () =>
-    {
-        if (dirty && !confirm("Export saved steps only? Current measurement edits are not saved."))return;
-        syncHeader();
-        oFiles.download("diagnostic-session.json",JSON.stringify(oSession.export(),null,2));
-        status("Session exported, including photo, protocol, results and equipment snapshot.");
-    };
-    $("annotated").onclick = async() =>
-    {
-        try
-        {
-            const image = await decodedPhoto(oSession.photo);
-            const canvas = document.createElement("canvas");
-            canvas.width = image.naturalWidth;
-            canvas.height = image.naturalHeight;
-            const g = canvas.getContext("2d");
-            g.drawImage(image,0,0);
-            const radius = Math.max(12,canvas.width/110);
-            g.font = "bold "+Math.round(radius*1.1)+"px sans-serif";
-            g.textAlign = "center";
-            g.textBaseline = "middle";
-            for (const point of oSession.points)
-            {
-                const x = point.x*canvas.width,y = point.y*canvas.height;
-                g.beginPath();
-                g.arc(x,y,radius,0,2*Math.PI);
-                g.fillStyle = "#f5d365";
-                g.fill();
-                g.strokeStyle = "#101820";
-                g.lineWidth = Math.max(2,radius/8);
-                g.stroke();
-                g.fillStyle = "#101820";
-                g.fillText(point.id,x,y);
-            }
-            const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/png"));
-            if (!blob)throw new Error("Image export failed");
-            oFiles.download("pcb-annotated.png",blob,"image/png");
-            status("Annotated photo exported.");
-        }
-        catch (error) { status(error.message); }
-    };
-    function generateReport()
-    {
-        syncHeader();
-        const report = JSON.stringify(oSession.report(),null,2);
-        $("report").value = report;
-        if (dirty)status("Report includes saved steps only; current edits are unsaved.");
-        return report;
-    }
-    $("generateReport").onclick = generateReport;
-    $("downloadReport").onclick = () => oFiles.download("diagnostic-report.json",generateReport());
-    $("copyReport").onclick = async() =>
-    {
-        const report = generateReport();
-        try { await navigator.clipboard.writeText(report); status("Saved protocol report copied."); }
-        catch (error)
-        {
-            $("report").focus();
-            $("report").select();
-            status("Clipboard unavailable. Copy selected report manually.");
-        }
-    };
-    selectPoint(null);
-    selectStep(null);
+    });
+    // Retain small URI-staged requests as an optional convenience, not a
+    // replacement for a complete AI-authored session.
     try
     {
+        const oURL = new StudioURL();
         const args = oURL.parse(window.location.href);
         if (Object.keys(args).length)
         {
-            $("stepTitle").value = args.name || "URI diagnostic request";
-            $("script").value = args.script || "";
-            $("scopeChannel").value = args.channel || "1";
-            $("scopeInterval").value = args.interval || "1000";
-            if (args.step)$("objective").value = "Originating step: "+args.step;
+            const id = args.step || "M1";
+            oSession.replace({
+                schema:"vibediagnostics.session.v2",id:"uri-request",title:args.name || "URI diagnostic request",
+                briefing:"URI-staged request only; equipment and physical setup have not been verified.",
+                equipment:{schema:"oscilloscope.inventory.v1",items:[]},
+                images:[],annotations:[],
+                steps:[{
+                    id,title:args.name || "Review staged request",objective:"Review the proposed measurement before proceeding.",
+                    powerState:"Not specified — verify",safety:"Verify actual equipment, circuit and reference points before any physical or instrument operation.",
+                    expected:"Record only actual observations.",imageIds:[],equipmentIds:[],connections:[],actions:[],measurements:[],
+                    scope:args.script !== undefined ? {script:args.script,channel:args.channel || "1",interval:args.interval || "1000"} : null
+                }],
+                findings:[]
+            });
             dirty = true;
-            status("URI request staged as an unsaved measurement step. Review and add equipment and connections before saving.");
+            showSession();
+            status("URI request staged. No instrument commands have been executed.");
         }
     }
     catch (error) { status("URI rejected: "+error.message); }
+    updateButtons();
 }
 
 var oTestBench = new TestBench();

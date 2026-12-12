@@ -3,45 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Oscilloscope Studio — Diagnostic test bench</title>
+<title>VibeDiagnostics — Test bench</title>
 <link rel="stylesheet" href="res/studio.css">
 <link rel="stylesheet" href="res/tools.css">
 </head>
 <body>
-<header><div><h1>Diagnostic test bench <small>0.4.0 preview</small></h1><p>BeyondMicroControl · local interactive diagnostic protocol</p></div><nav class="tool-nav"><a href="tools/ToolManager.html" target="_blank" rel="noopener">Equipment manager</a><a href="tools/ComponentID.html" target="_blank" rel="noopener">Component ID</a><a href="tools/Oscilloscope.html" target="_blank" rel="noopener">Oscilloscope console</a></nav></header>
+<header>
+<div><h1>VibeDiagnostics <small>Test bench</small></h1><p>AI-prepared diagnostic storyboard</p></div>
+<nav class="tool-nav"><a href="tools/ToolManager.html" target="_blank" rel="noopener">Equipment</a><a href="tools/ComponentID.html" target="_blank" rel="noopener">Component ID</a><a href="tools/Oscilloscope.html" target="_blank" rel="noopener">Scope console</a></nav>
+</header>
 <main>
 <section>
-<div class="sectionhead"><h2>Diagnostic session</h2><div class="buttons"><button id="openSession" class="secondary">Open session</button><button id="saveSession">Save session</button><button id="openInventory" class="secondary">Import equipment</button></div></div>
-<div class="tool-fields"><label>Board / fault<input id="title" maxlength="160" placeholder="e.g. Mathfel indoor unit — no power"></label><label>Photo side<select id="side"><option value="top">Top</option><option value="bottom">Bottom</option><option value="other">Other view</option></select></label></div>
-<input id="sessionFile" type="file" accept=".json,application/json" hidden><input id="inventoryFile" type="file" accept=".json,application/json" hidden><input id="photoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-<p class="hint">Keep your session and equipment JSON files in the local data/ directory; choose it when opening or saving files.</p>
-<p id="status" class="tool-status" role="status"></p><p id="inventoryStatus" class="hint">No equipment imported. Create or edit your inventory in Equipment manager.</p>
+<div class="sectionhead"><h2 id="sessionTitle">Open a diagnostic session</h2><div class="buttons"><button id="openSession">Open session JSON</button><button id="saveSession" class="secondary" disabled>Save session</button><button id="saveCopy" class="secondary" disabled>Download copy</button></div></div>
+<input id="sessionFile" type="file" accept=".json,application/json" hidden>
+<p id="briefing">Give your AI assistant the PCB photographs, fault description, equipment inventory and session API documentation. Open the complete session JSON it prepares.</p>
+<p class="hint"><a href="docs/SESSION_API.md" target="_blank" rel="noopener">Session API documentation</a> · <a href="data/example-session.json" download>Example session</a> · Keep your session files in data/.</p>
+<p id="status" role="status">No session loaded.</p>
 </section>
-<section class="tool-notice"><strong>Manual safety verification required.</strong> Verify power state, reference node and ratings before connecting. Earth-referenced scope channel grounds share protective earth: never connect ground clips to different live potentials or defeat protective earth. Use suitably rated differential/isolated equipment where necessary. Continuity/resistance testing requires de-energized, safely discharged circuitry. Verify output/load compatibility. A protocol is not permission to probe or energize.</section>
-<div class="tool-grid">
+<div id="workspace" hidden>
+<section class="story-navigation">
+<div class="sectionhead"><h2 id="progress"></h2><div class="buttons"><button id="previous" class="secondary">Previous</button><button id="next">Next step</button></div></div>
+<label for="stepSelect">Storyboard</label><select id="stepSelect"></select>
+</section>
+<div class="tool-grid storyboard-grid">
 <section>
-<div class="sectionhead"><h2>Interactive test protocol</h2><button id="newStep" class="secondary">Add step</button></div>
-<p id="progress" class="hint"></p><div id="stepList" class="tool-list"></div>
-<div class="buttons"><button id="previous" class="secondary">Previous</button><button id="next" class="secondary">Next</button><button id="moveUp" class="secondary">Move up</button><button id="moveDown" class="secondary">Move down</button></div>
-<h3>Selected measurement</h3>
-<div class="tool-fields"><label class="wide">Title<input id="stepTitle" maxlength="160"></label><label class="wide">Objective<textarea id="objective" rows="2"></textarea></label><label>Power state<input id="powerState" maxlength="160"></label><label>Status<select id="stepStatus"><option>planned</option><option>measured</option><option>inconclusive</option><option>skipped</option></select></label></div>
-<h3>Equipment and connections</h3><div id="bindings"></div><button id="addBinding" class="secondary">Add connection</button>
-<div class="tool-fields"><label class="wide">Expected result / units<textarea id="expected" rows="2"></textarea></label><label class="wide">Safety checks and manual instructions<textarea id="safety" rows="3"></textarea></label><label class="wide">Observed result / units / uncertainty<textarea id="observed" rows="3"></textarea></label></div>
-<details><summary>Optional SCPI preparation for scope console</summary><p class="hint">Commands are staged, never automatically executed. Use only with a compatible connected instrument.</p><div class="tool-fields"><label>Channel<select id="scopeChannel"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Refresh interval<select id="scopeInterval"><option>250</option><option>500</option><option selected>1000</option><option>2000</option><option>5000</option></select></label><label class="wide">SCPI script<textarea id="script" rows="4" maxlength="8192"></textarea></label></div><div class="buttons"><button id="launchScope" class="secondary">Open scope with staged script</button><button id="copyURI" class="secondary">Copy step URI</button></div><input id="uri" readonly aria-label="Generated step URI"></details>
-<div class="buttons"><button id="saveStep">Save step / result</button><button id="removeStep" class="secondary">Remove step</button></div>
+<div class="sectionhead"><h2>PCB view</h2><label class="inline-check"><input id="overlay" type="checkbox" checked> Annotations</label></div>
+<select id="imageSelect" aria-label="PCB photograph"></select>
+<div id="board" class="board-stage" hidden><img id="photo" alt="PCB photograph"><div id="markers" class="board-markers"></div></div>
+<p id="placeholder">No PCB image in this session.</p>
+<p id="imageNotes" class="hint"></p><div id="pointList" class="tool-list"></div>
 </section>
 <section>
-<div class="sectionhead"><h2>PCB mapping</h2><div class="buttons"><button id="openPhoto">Load photo</button><button id="annotated" class="secondary" disabled>Export annotated PNG</button></div></div>
-<p class="hint">Click a location to create a stable point ID. A protocol can also use text-only locations without a photo.</p>
-<div id="board" class="board-stage" hidden><img id="photo" alt="PCB photograph for marking"><div id="markers" class="board-markers"></div></div><p id="placeholder">Optional: load a PCB photograph.</p>
-<h3>Measurement points</h3><div id="pointList" class="tool-list"></div>
-<div class="tool-fields"><label>Point label<input id="pointLabel" maxlength="160"></label><label>Type<select id="pointKind"><option>test point</option><option>component pin</option><option>reference</option><option>connector</option><option>other</option></select></label><label class="wide">Identification / uncertainty<textarea id="pointNotes" rows="3"></textarea></label></div>
-<div class="buttons"><button id="savePoint" disabled>Save point</button><button id="removePoint" class="secondary" disabled>Remove point</button></div>
+<h2 id="stepTitle"></h2><p id="objective" class="story-text"></p>
+<h3>Equipment and connections</h3><div id="equipment"></div><div id="connections"></div>
+<div class="tool-notice"><strong>Verify before probing.</strong><p id="powerState"></p><p id="safety" class="story-text"></p><p>Verify ratings and reference potentials. Earth-referenced scope grounds are common; never defeat protective earth. Resistance and continuity tests require safely de-energized and discharged circuitry.</p></div>
+<h3>Actions</h3><div id="actions"></div>
+<div id="scopePanel" hidden><details><summary>Prepared SCPI commands</summary><pre id="scopeScript"></pre></details><button id="launchScope" class="secondary">Open scope console</button></div>
+<h3>Measurements to record</h3><p id="expected" class="story-text"></p><div id="measurements"></div>
+<label for="notes">Findings / uncertainty / deviations</label><textarea id="notes" rows="4" maxlength="16000"></textarea>
+<label for="findingStatus">Step outcome</label><select id="findingStatus"><option value="planned">Not yet completed</option><option value="measured">Measured</option><option value="inconclusive">Inconclusive</option><option value="skipped">Skipped / unsafe to proceed</option></select>
+<h3>Evidence</h3><div id="evidence"></div><button id="attach" class="secondary">Attach screenshot, CSV or log</button><input id="evidenceFile" type="file" accept=".png,.jpg,.jpeg,.webp,.csv,.txt,.json,.bin" hidden>
+<div class="buttons"><button id="recordNext">Record findings &amp; next</button></div>
 </section>
 </div>
-<section><h2>AI handoff</h2><p class="hint">Share the annotated photo and structured report with an AI model if you choose. This application does not send anything to an AI service. Save edits before exporting; review confidential information first.</p><div class="buttons"><button id="generateReport">Generate report</button><button id="downloadReport" class="secondary">Download report</button><button id="copyReport" class="secondary">Copy report</button></div><textarea id="report" readonly rows="8" aria-label="Structured diagnostic report"></textarea></section>
-</main><footer>Standalone client-side test bench · No server · No automatic probing</footer>
+</div>
+</main>
+<footer>Entirely client-side · Session plan and findings in one JSON · No automatic probing or AI network calls</footer>
 <script src="res/StudioURL.js"></script>
 <script src="res/DiagnosticData.js"></script>
+<script src="res/DiagnosticSession.js"></script>
 <script src="res/TestBench.js"></script>
 </body></html>

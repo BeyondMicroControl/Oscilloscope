@@ -1,0 +1,42 @@
+{
+  "schema": "vibediagnostics.session.v2",
+  "id": "example-inspection",
+  "title": "Example — visual inspection",
+  "briefing": "Demonstration only. No actual board or electrical measurements are assumed.",
+  "equipment": {
+    "schema": "oscilloscope.inventory.v1",
+    "items": []
+  },
+  "images": [],
+  "annotations": [],
+  "steps": [
+    {
+      "id": "M1",
+      "title": "Record visible board condition",
+      "objective": "Document visible markings and damage without energizing the board.",
+      "powerState": "De-energized; do not touch unknown stored-energy circuits.",
+      "safety": "Visual inspection only. Do not connect equipment.",
+      "expected": "Record actual observations; do not infer a fault from appearance alone.",
+      "imageIds": [],
+      "equipmentIds": [],
+      "connections": [],
+      "actions": [
+        {
+          "id": "A1",
+          "text": "Inspect the accessible board visually."
+        }
+      ],
+      "measurements": [
+        {
+          "id": "R1",
+          "label": "Visible component marking",
+          "unit": "",
+          "type": "text",
+          "expected": "Record exact characters, or unknown."
+        }
+      ],
+      "scope": null
+    }
+  ],
+  "findings": []
+}
